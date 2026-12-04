@@ -48,6 +48,15 @@ async function stillAlive(pids: number[]): Promise<number[]> {
 const config = (over: Partial<McpServerRow> = {}) =>
   echoRow({ env: { MCP_ECHO_SPAWN_LOG: spawnLog }, ...over });
 
+/**
+ * The fixture's env for each protocol era: it serves both and the pool settles on the modern one,
+ * unless `MCP_ECHO_LEGACY` holds it to the 2025 handshake.
+ */
+const ERAS = [
+  ["modern", {}],
+  ["legacy", { MCP_ECHO_LEGACY: "1" }],
+] as const;
+
 let mcp: typeof import("../server/runner/mcp.ts")["mcp"];
 let db: typeof import("../server/db/client.ts")["db"];
 let mcpServers: typeof import("../server/db/schema.ts")["mcpServers"];
@@ -66,13 +75,16 @@ afterEach(async () => {
   fs.rmSync(spawnLog, { force: true });
 });
 
-test("connects a configured server and offers its tools qualified by slug", async () => {
-  await mcp.sync([config()]);
+test.each(ERAS)(
+  "connects a configured %s-era server and offers its tools qualified by slug",
+  async (era, env) => {
+    await mcp.sync([config({ env: { MCP_ECHO_SPAWN_LOG: spawnLog, ...env } })]);
 
-  expect(mcp.state()).toMatchObject([{ slug: "echo", status: "ready", error: "" }]);
-  expect(toolNames()).toEqual(["echo__ping", "echo__echo", "echo__add"]);
-  expect(await mcp.call("echo__ping", {})).toBe("ping({})");
-});
+    expect(mcp.state()).toMatchObject([{ slug: "echo", status: "ready", error: "", era }]);
+    expect(toolNames()).toEqual(["echo__ping", "echo__echo", "echo__add"]);
+    expect(await mcp.call("echo__ping", {})).toBe("ping({})");
+  },
+);
 
 test("reports the child's real pid and when it connected", async () => {
   const before = Date.now();
@@ -91,23 +103,26 @@ test("reports the child's real pid and when it connected", async () => {
   expect(mcp.state()).toMatchObject([{ status: "disabled", pid: undefined, startedAt: undefined }]);
 });
 
-test("introduces itself to a dialled server by this server's name and version", async () => {
-  const clientLog = path.join(dir, "clients.log");
-  await mcp.sync([
-    config({ env: { MCP_ECHO_SPAWN_LOG: spawnLog, MCP_ECHO_CLIENT_LOG: clientLog } }),
-  ]);
+test.each(ERAS)(
+  "introduces itself to a dialled %s-era server by this server's name and version",
+  async (_era, env) => {
+    const clientLog = path.join(dir, "clients.log");
+    await mcp.sync([
+      config({ env: { MCP_ECHO_SPAWN_LOG: spawnLog, MCP_ECHO_CLIENT_LOG: clientLog, ...env } }),
+    ]);
 
-  // `clientInfo` is the whole of what a server learns about its caller — what it logs, and what
-  // it would gate a behaviour on. Nothing on this side of the connection reports it, so a name
-  // or a version that is somebody else's shows up only in a remote server's logs, which is why
-  // the fixture writes down what it was told. The version used to be the pool's own literal
-  // `0.1.0`; it is this server's, and the same string `/mcp` answers a client with.
-  for (let attempt = 0; attempt < 40 && !fs.existsSync(clientLog); attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  expect(fs.readFileSync(clientLog, "utf8").trim()).toBe(`task-server/${pkg.version}`);
-  fs.rmSync(clientLog, { force: true });
-});
+    // `clientInfo` is the whole of what a server learns about its caller — what it logs, and what
+    // it would gate a behaviour on. Nothing on this side of the connection reports it, so a name
+    // or a version that is somebody else's shows up only in a remote server's logs, which is why
+    // the fixture writes down what it was told. The version used to be the pool's own literal
+    // `0.1.0`; it is this server's, and the same string `/mcp` answers a client with.
+    for (let attempt = 0; attempt < 40 && !fs.existsSync(clientLog); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    expect(fs.readFileSync(clientLog, "utf8").trim()).toBe(`task-server/${pkg.version}`);
+    fs.rmSync(clientLog, { force: true });
+  },
+);
 
 test("an unchanged config is left alone rather than reconnected", async () => {
   await mcp.sync([config()]);

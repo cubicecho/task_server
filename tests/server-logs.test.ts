@@ -10,6 +10,10 @@ import { dataDir, ECHO_FIXTURE, type FakeModel, fakeModel, useModel } from "./he
  * What an MCP server logs while a run's tool call is going: on the run's stream at the row's
  * level, and kept on the step at `warning` or worse — against a real stdio server that logs at
  * four levels, so the level the row sets is one the server itself honoured.
+ *
+ * Logging is a 2025-era feature: the modern era deprecated it (SEP-2577) and has no
+ * `logging/setLevel`, and a modern-era server sends this client nothing. So the fixture is held to the
+ * 2025 handshake here, and the last test says what a modern server leaves on a step.
  */
 
 dataDir("server-logs");
@@ -57,13 +61,16 @@ afterAll(async () => {
 
 type Level = (typeof tables.mcpServers.$inferInsert)["logLevel"];
 
-/** The echo server with its logging tool, at this level — the column's default when absent. */
-async function echoServer(logLevel?: Level) {
+/**
+ * The echo server with its logging tool, at this level — the column's default when absent —
+ * on the 2025 handshake unless `modern` says otherwise.
+ */
+async function echoServer(logLevel?: Level, modern = false) {
   await client.db.insert(tables.mcpServers).values({
     slug: "echo",
     command: process.execPath,
     args: [ECHO_FIXTURE],
-    env: { MCP_ECHO_LOGGING: "1" },
+    env: modern ? { MCP_ECHO_LOGGING: "1" } : { MCP_ECHO_LOGGING: "1", MCP_ECHO_LEGACY: "1" },
     ...(logLevel === undefined ? {} : { logLevel }),
   });
   await mcp.sync();
@@ -174,4 +181,16 @@ test("a server that is quiet leaves no server logs on its step", async () => {
     .where(eq(tables.runSteps.runId, run.id));
   expect(step.serverLogs).toBeNull();
   expect(logsOn(run.id)).toEqual([]);
+});
+
+test("a modern-era server has no log stream, so its step keeps none", async () => {
+  await echoServer("debug", true);
+  const run = await grumbleOnce();
+
+  expect(logsOn(run.id)).toEqual([]);
+  const [step] = await client.db
+    .select()
+    .from(tables.runSteps)
+    .where(eq(tables.runSteps.runId, run.id));
+  expect(step.serverLogs).toBeNull();
 });

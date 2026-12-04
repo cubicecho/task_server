@@ -1,16 +1,6 @@
 import { appendFileSync } from "node:fs";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  CompleteRequestSchema,
-  GetPromptRequestSchema,
-  ListPromptsRequestSchema,
-  ListResourcesRequestSchema,
-  ListResourceTemplatesRequestSchema,
-  ListToolsRequestSchema,
-  ReadResourceRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
+import { createMcpServer, inputRequired } from "@cubicecho/mcp-host";
+import { serveStdio } from "@cubicecho/mcp-host/stdio";
 
 // One line per process started. The pool is supposed to keep one child per configured server,
 // and nothing it exposes can tell one child from two — so the children say so themselves.
@@ -194,90 +184,105 @@ const listedTemplates = [
   },
 ];
 
-const server = new Server(
-  { name: "echo", version: "0.0.1" },
-  {
-    // What the handshake tells a client about using this server, when a test gives it some.
-    ...(process.env.MCP_ECHO_INSTRUCTIONS
-      ? { instructions: process.env.MCP_ECHO_INSTRUCTIONS }
-      : {}),
-    capabilities: {
-      tools: {},
-      ...(process.env.MCP_ECHO_PROMPTS ? { prompts: {} } : {}),
-      ...(process.env.MCP_ECHO_COMPLETIONS ? { completions: {} } : {}),
-      ...(process.env.MCP_ECHO_RESOURCES ? { resources: {} } : {}),
-      ...(process.env.MCP_ECHO_LOGGING ? { logging: {} } : {}),
-    },
-  },
-);
+/**
+ * Who called, once per connection, when a test asks for it. It is the whole of what a dialled
+ * server learns about who is calling it, and nothing on the pool's side of the connection can
+ * read it back — so, like the spawn log above, the child is the only witness. A 2025-era client
+ * says it in the handshake; a modern-era one says it on every request, and the first is noted.
+ */
+let clientNoted = false;
+/** The per-request envelope key a modern-era client names itself under. */
+const CLIENT_INFO = "io.modelcontextprotocol/clientInfo";
+const noteClient = (client) => {
+  if (process.env.MCP_ECHO_CLIENT_LOG && client && clientNoted === false) {
+    clientNoted = true;
+    appendFileSync(process.env.MCP_ECHO_CLIENT_LOG, `${client.name}/${client.version}\n`);
+  }
+};
 
-// The `clientInfo` of the handshake, when a test asks for it. It is the whole of what a dialled
-// server learns about who is calling it, and nothing on the pool's side of the connection can
-// read it back — so, like the spawn log above, the child is the only witness.
-if (process.env.MCP_ECHO_CLIENT_LOG) {
-  server.oninitialized = () => {
-    const client = server.getClientVersion();
-    appendFileSync(process.env.MCP_ECHO_CLIENT_LOG, `${client?.name}/${client?.version}\n`);
-  };
-}
-server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }));
-// Every call as one JSON line, when a test asks. A hook's call reaches the server and nothing
-// else — it is not a run event and not a tool call on the run — so the child is its witness too.
-server.setRequestHandler(CallToolRequestSchema, (request, extra) => {
-  if (process.env.MCP_ECHO_CALL_LOG) {
-    appendFileSync(
-      process.env.MCP_ECHO_CALL_LOG,
-      `${JSON.stringify({ name: request.params.name, arguments: request.params.arguments ?? {} })}\n`,
-    );
+/**
+ * Fills one instance. `serveStdio` builds one per connection, on whichever era the client opened
+ * with, so everything below is written once for both. The low-level handlers serve the tool
+ * list as given, unvalidated, which is what lets `echo` keep its union type.
+ */
+const register = (mcpServer, { era }) => {
+  const server = mcpServer.server;
+  if (era === "legacy") {
+    server.oninitialized = () => noteClient(server.getClientVersion());
   }
-  if (request.params.name === "slow") {
-    return waitForCancel(extra.signal).then(() => reply(request));
-  }
-  if (request.params.name === "write") {
-    return written(request);
-  }
-  if (request.params.name === "look" || request.params.name === "poke") {
-    return timed(request);
-  }
-  if (request.params.name === "grumble") {
-    return grumble(request);
-  }
-  if (request.params.name === "ask") {
-    return ask();
-  }
-  return reply(request);
-});
+  server.setRequestHandler("tools/list", (_request, ctx) => {
+    noteClient(ctx.mcpReq.envelope?.[CLIENT_INFO]);
+    return { tools };
+  });
+  // Every call as one JSON line, when a test asks. A hook's call reaches the server and nothing
+  // else — it is not a run event and not a tool call on the run — so the child is its witness too.
+  server.setRequestHandler("tools/call", (request, ctx) => {
+    noteClient(ctx.mcpReq.envelope?.[CLIENT_INFO]);
+    if (process.env.MCP_ECHO_CALL_LOG) {
+      appendFileSync(
+        process.env.MCP_ECHO_CALL_LOG,
+        `${JSON.stringify({ name: request.params.name, arguments: request.params.arguments ?? {} })}\n`,
+      );
+    }
+    if (request.params.name === "slow") {
+      return waitForCancel(ctx.mcpReq.signal).then(() => reply(request));
+    }
+    if (request.params.name === "write") {
+      return written(request);
+    }
+    if (request.params.name === "look" || request.params.name === "poke") {
+      return timed(request);
+    }
+    if (request.params.name === "grumble") {
+      return grumble(request, ctx);
+    }
+    if (request.params.name === "ask") {
+      return ask(ctx);
+    }
+    return reply(request);
+  });
+  registerPrompts(server);
+  registerCompletions(server);
+  registerResources(server);
+};
 
 /** `grumble`: one message at each of four levels, then as many extra warnings as asked. */
-const grumble = async (request) => {
+const grumble = async (request, ctx) => {
   for (const level of ["debug", "info", "warning", "error"]) {
-    await server.sendLoggingMessage({ level, logger: "grumble", data: `${level} from grumble` });
+    await ctx.mcpReq.log(level, `${level} from grumble`, "grumble");
   }
   const extra = Number(request.params.arguments?.warnings ?? 0);
   for (let index = 0; index < extra; index++) {
-    await server.sendLoggingMessage({ level: "warning", data: `warning ${index + 1}` });
+    await ctx.mcpReq.log("warning", `warning ${index + 1}`);
   }
   return reply(request);
 };
 
-/** `ask`: one form, two fields, and the client's answer as the result. */
-const ask = async () => {
-  try {
-    const answer = await server.elicitInput({
-      message: "Which folder should I write to?",
-      requestedSchema: {
-        type: "object",
-        properties: {
-          folder: { type: "string", description: "Where the file goes" },
-          overwrite: { type: "boolean" },
-        },
-        required: ["folder"],
+/**
+ * `ask`: one form, two fields, and the client's answer as the result. Asked as an input request,
+ * which the SDK sends as a question to a 2025-era client and hands back in the result to a
+ * modern-era one; either way the call comes back here with the answer.
+ */
+const ask = (ctx) => {
+  const answer = ctx.mcpReq.inputResponses?.folder;
+  if (answer?.action === undefined) {
+    return inputRequired({
+      inputRequests: {
+        folder: inputRequired.elicit({
+          message: "Which folder should I write to?",
+          requestedSchema: {
+            type: "object",
+            properties: {
+              folder: { type: "string", description: "Where the file goes" },
+              overwrite: { type: "boolean" },
+            },
+            required: ["folder"],
+          },
+        }),
       },
     });
-    return { content: [{ type: "text", text: `answered ${answer.action}` }] };
-  } catch (error) {
-    return { content: [{ type: "text", text: `could not ask: ${error.message}` }], isError: true };
   }
+  return { content: [{ type: "text", text: `answered ${answer.action}` }] };
 };
 
 /** `look` and `poke`: a tenth of a second's work, bracketed in the timing log. */
@@ -350,11 +355,15 @@ const reply = (request) => ({
   ],
 });
 
-if (process.env.MCP_ECHO_PROMPTS) {
+/** The prompt handlers, behind their flag. */
+const registerPrompts = (server) => {
+  if (!process.env.MCP_ECHO_PROMPTS) {
+    return;
+  }
   // `MCP_ECHO_PROMPT_PAGE` pages the listing that many to a page, with the next offset as the
   // cursor: a client that reads one page sees the first few templates as all of them.
   const pageSize = Number(process.env.MCP_ECHO_PROMPT_PAGE) || prompts.length;
-  server.setRequestHandler(ListPromptsRequestSchema, (request) => {
+  server.setRequestHandler("prompts/list", (request) => {
     const start = Number(request.params?.cursor ?? 0);
     const end = start + pageSize;
     return {
@@ -362,30 +371,60 @@ if (process.env.MCP_ECHO_PROMPTS) {
       ...(end < prompts.length ? { nextCursor: String(end) } : {}),
     };
   });
-  server.setRequestHandler(GetPromptRequestSchema, (request) => {
+  server.setRequestHandler("prompts/get", (request) => {
     const messages = expand[request.params.name];
     if (!messages) {
       throw new Error(`no prompt named ${request.params.name}`);
     }
     return { messages: messages(request.params.arguments ?? {}) };
   });
-}
+};
 
-if (process.env.MCP_ECHO_COMPLETIONS) {
-  server.setRequestHandler(CompleteRequestSchema, (request) => {
+/** The completion handler, behind its flag. */
+const registerCompletions = (server) => {
+  if (!process.env.MCP_ECHO_COMPLETIONS) {
+    return;
+  }
+  server.setRequestHandler("completion/complete", (request) => {
     const values = completions(request.params.argument, request.params.context);
     return { completion: { values, total: values.length, hasMore: false } };
   });
-}
+};
 
-if (process.env.MCP_ECHO_RESOURCES) {
-  server.setRequestHandler(ReadResourceRequestSchema, (request) => ({
+/** The resource handlers, behind their flag. */
+const registerResources = (server) => {
+  if (!process.env.MCP_ECHO_RESOURCES) {
+    return;
+  }
+  server.setRequestHandler("resources/read", (request) => ({
     contents: [resource(request.params.uri)],
   }));
-  server.setRequestHandler(ListResourcesRequestSchema, () => ({ resources: listedResources }));
-  server.setRequestHandler(ListResourceTemplatesRequestSchema, () => ({
+  server.setRequestHandler("resources/list", () => ({ resources: listedResources }));
+  server.setRequestHandler("resources/templates/list", () => ({
     resourceTemplates: listedTemplates,
   }));
-}
+};
 
-await server.connect(new StdioServerTransport());
+const factory = createMcpServer({
+  name: "echo",
+  version: "0.0.1",
+  // What the handshake tells a client about using this server, when a test gives it some.
+  ...(process.env.MCP_ECHO_INSTRUCTIONS ? { instructions: process.env.MCP_ECHO_INSTRUCTIONS } : {}),
+  capabilities: {
+    tools: {},
+    ...(process.env.MCP_ECHO_PROMPTS ? { prompts: {} } : {}),
+    ...(process.env.MCP_ECHO_COMPLETIONS ? { completions: {} } : {}),
+    ...(process.env.MCP_ECHO_RESOURCES ? { resources: {} } : {}),
+    ...(process.env.MCP_ECHO_LOGGING ? { logging: {} } : {}),
+  },
+  register,
+});
+
+// Both eras, settling on the modern one for a client that asks for it. `MCP_ECHO_LEGACY` serves only
+// the 2025 handshake, so a suite can run against each era.
+if (process.env.MCP_ECHO_LEGACY) {
+  const { StdioServerTransport } = await import("@modelcontextprotocol/server/stdio");
+  await (await factory({ era: "legacy" })).connect(new StdioServerTransport());
+} else {
+  serveStdio(factory);
+}

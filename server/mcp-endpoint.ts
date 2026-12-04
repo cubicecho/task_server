@@ -221,7 +221,8 @@ const WRITE_HINTS: Record<string, { destructiveHint?: boolean; idempotentHint?: 
  * checks the build every morning" — which is the shortest path from this being a CRUD app to
  * being something an assistant operates.
  *
- * Stateless: each request builds its own server and answers as JSON, so nothing is pinned to a
+ * Stateless: each request builds its own server, on whichever protocol era the client speaks —
+ * a modern-era client per request, a 2025-era one without a session — so nothing is pinned to a
  * process and a client can reconnect whenever it likes. Sessions would buy server-initiated
  * messages over an open stream; nothing here sends any.
  */
@@ -285,10 +286,11 @@ export const mcpHandler = createHttpHandler({
 });
 
 /**
- * Mounts the endpoint. `all`, not `post`: a client does more than call tools — it opens the
- * notification stream with a `GET` and ends its session with a `DELETE` — and the transport
- * answers all three, in JSON-RPC, including when the request is wrong. Mounted on `post`
- * alone, the other two met Express's 404 page instead, which reads as "wrong URL".
+ * Mounts the endpoint. `all`, not `post`: a 2025-era client does more than call tools — it
+ * offers a notification stream with a `GET` and ends its session with a `DELETE` — and the
+ * transport answers every method in JSON-RPC, here a `405` for the two a sessionless door has no
+ * use for. Mounted on `post` alone, they met Express's 404 page instead, which reads as "wrong
+ * URL".
  */
 export function mountMcp(app: express.Application) {
   app.all(MCP_PATH, express.json(), mcpHandler);

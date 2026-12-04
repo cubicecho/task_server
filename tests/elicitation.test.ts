@@ -1,7 +1,7 @@
 import { history, resetEvents } from "@cubicecho/agent-core";
 import { eq } from "drizzle-orm";
 import { type GraphQLSchema, graphql, print } from "graphql";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { RunDetailDocument } from "../web/__generated__/graphql/graphql.ts";
 import { type Completion, completion, replyWith, toolCall } from "./fixtures/sse.ts";
 import { dataDir, ECHO_FIXTURE, type FakeModel, fakeModel, useModel } from "./helpers.ts";
@@ -37,13 +37,6 @@ beforeAll(async () => {
   cron = await import("../server/scheduler/cron.ts");
   ({ schema } = await import("../server/graphql/schema.ts"));
   await useModel(model);
-  await client.db.insert(tables.mcpServers).values({
-    slug: "echo",
-    command: process.execPath,
-    args: [ECHO_FIXTURE],
-    env: { MCP_ECHO_ELICIT: "1" },
-  });
-  await mcp.sync();
 });
 
 beforeEach(() => {
@@ -77,47 +70,75 @@ async function runCalling(name: string) {
   return { run, step };
 }
 
-test("a server that asks mid-call is answered decline, and the step keeps what it asked", async () => {
-  const { run, step } = await runCalling("echo__ask");
+/**
+ * The fixture's env for each protocol era. A modern-era server asks by answering the call with an
+ * input request, a 2025-era one by sending a request of its own mid-call; the run must not be
+ * able to tell.
+ */
+const ERAS = [
+  ["modern", { MCP_ECHO_ELICIT: "1" }],
+  ["legacy", { MCP_ECHO_ELICIT: "1", MCP_ECHO_LEGACY: "1" }],
+] as const;
 
-  // The server heard a decline, not a refusal to offer: the SDK would not have sent the question
-  // to a client that never declared elicitation, and the tool would have said so.
-  const results = history(run.id).filter((event) => event.kind === "tool-result");
-  expect(results.map((event) => event.text)).toEqual(["answered decline"]);
-
-  expect(step.elicitations).toEqual([
-    {
-      tool: "echo__ask",
-      server: "echo",
-      message: "Which folder should I write to?",
-      fields: ["folder", "overwrite"],
-    },
-  ]);
-
-  // The watcher is told on the stream, in the step it happened in.
-  const notices = history(run.id).filter((event) => event.kind === "notice");
-  expect(notices).toContainEqual(
-    expect.objectContaining({
-      exchange: "asker",
-      text:
-        "server echo asked: Which folder should I write to? (fields: folder, overwrite) — " +
-        "declined: task-server runs unattended",
-    }),
-  );
-
-  // And the run page's query reads it back.
-  const result = await graphql({
-    schema,
-    source: print(RunDetailDocument),
-    variableValues: { id: run.id },
+describe.each(ERAS)("%s era", (era, env) => {
+  beforeAll(async () => {
+    await client.db.insert(tables.mcpServers).values({
+      slug: "echo",
+      command: process.execPath,
+      args: [ECHO_FIXTURE],
+      env: { ...env },
+    });
+    await mcp.sync();
+    expect(mcp.state()).toMatchObject([{ slug: "echo", era }]);
   });
-  expect(result.errors).toBeUndefined();
-  const [detail] = (result.data as { runs: { steps: { elicitations: unknown }[] }[] }).runs;
-  expect(detail.steps[0].elicitations).toEqual(step.elicitations);
-});
 
-test("a step whose servers ask nothing keeps no elicitations", async () => {
-  const { step } = await runCalling("echo__ping");
+  afterAll(async () => {
+    await mcp.shutdown();
+    await client.db.delete(tables.mcpServers);
+  });
 
-  expect(step.elicitations).toBeNull();
+  test("a server that asks mid-call is answered decline, and the step keeps what it asked", async () => {
+    const { run, step } = await runCalling("echo__ask");
+
+    // The server heard a decline, not a refusal to offer: the SDK would not have sent the question
+    // to a client that never declared elicitation, and the tool would have said so.
+    const results = history(run.id).filter((event) => event.kind === "tool-result");
+    expect(results.map((event) => event.text)).toEqual(["answered decline"]);
+
+    expect(step.elicitations).toEqual([
+      {
+        tool: "echo__ask",
+        server: "echo",
+        message: "Which folder should I write to?",
+        fields: ["folder", "overwrite"],
+      },
+    ]);
+
+    // The watcher is told on the stream, in the step it happened in.
+    const notices = history(run.id).filter((event) => event.kind === "notice");
+    expect(notices).toContainEqual(
+      expect.objectContaining({
+        exchange: "asker",
+        text:
+          "server echo asked: Which folder should I write to? (fields: folder, overwrite) — " +
+          "declined: task-server runs unattended",
+      }),
+    );
+
+    // And the run page's query reads it back.
+    const result = await graphql({
+      schema,
+      source: print(RunDetailDocument),
+      variableValues: { id: run.id },
+    });
+    expect(result.errors).toBeUndefined();
+    const [detail] = (result.data as { runs: { steps: { elicitations: unknown }[] }[] }).runs;
+    expect(detail.steps[0].elicitations).toEqual(step.elicitations);
+  });
+
+  test("a step whose servers ask nothing keeps no elicitations", async () => {
+    const { step } = await runCalling("echo__ping");
+
+    expect(step.elicitations).toBeNull();
+  });
 });
