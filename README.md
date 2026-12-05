@@ -295,6 +295,10 @@ from `debug` to `emergency`, or none for the server's own default — which the 
 logs during a call arrives on the stream as a `server-log` event, drawn under the call it
 belongs to.
 
+This is a 2025-era feature. The 2026-07-28 revision deprecated MCP logging and has no
+`logging/setLevel`, so a server the pool reaches on that revision sends nothing here and its
+steps keep no server logs; one that only speaks the 2025 handshake is heard as before.
+
 The stream is forgotten with the rest, so the part worth keeping is kept: whatever a server
 logged at `warning` or worse goes on the step as `run_steps.serverLogs`, beside its hook notes,
 up to twenty per step with one more entry counting what that dropped. The run's metrics count
@@ -817,11 +821,13 @@ page uses, with consecutive thinking and output tokens folded into one entry eac
 `seq` of the last entry you read as `afterSeq` and you get what came after it, and nothing
 twice.
 
-It is stateless: each request builds its own server and answers as JSON, so there is no session
-to keep alive and a client can reconnect whenever it likes. The endpoint is mounted for every
-method, not just `POST`, so the `GET` a client uses to offer a notification stream and the
-`DELETE` it uses to end a session are answered by the transport in JSON-RPC rather than by
-Express's 404 page.
+It is stateless: each request builds its own server, so there is no session to keep alive and
+a client can reconnect whenever it likes. It speaks both protocol eras on the one URL — a
+2026-07-28 client per request, a 2025-era client without a session. The endpoint is mounted for
+every method, not just `POST`, so the `GET` a 2025-era client uses to offer a notification
+stream and the `DELETE` it uses to end a session are answered by the transport in JSON-RPC (a
+`405` naming `POST`, since there is no stream or session to give) rather than by Express's 404
+page.
 
 No CORS headers, deliberately: this server has no authentication, so anyone who can reach the
 port can drive it, and there is no reason to also let a web page from another origin do so.

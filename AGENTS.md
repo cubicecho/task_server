@@ -740,6 +740,9 @@ sibling of `hooks` rather than more notes in it, since a hook note is what the h
 did and these are what a server said during the model's. The pool ties a message to a call only
 when it is the one request in flight on that connection, so a parallel call or a hook on the same
 server goes unheard.
+Logging is 2025-era only: the 2026-07-28 revision has no `logging/setLevel` and a server on it
+sends the pool nothing, so `tests/server-logs.test.ts` holds the fixture to the 2025 handshake
+(`MCP_ECHO_LEGACY`) and has one test for what a modern server leaves on a step, which is nothing.
 An elicitation rides the same path and the same limit: the pool declares the capability
 (`elicitation: true`, no pool-wide handler), `dispatch` hands each call an `onElicit` from
 `elicitations.ts` that answers `decline` — a run is unattended, and `decline` is what lets a
@@ -955,7 +958,7 @@ screenshot settles.
   are vendored and arrive unbraced; a shell installed later goes on that list
 - Comments explain why, not what. A comment that restates the line below it is noise
 - Tests are `tests/*.test.ts`, flat Vitest `test`/`expect` with a sentence for a title that says
-  what holds ("a blanked saved trigger is refused"), against a temp `TASK_SERVER_DATA_DIR` — no mocks of the database, and MCP tests drive a real stdio fixture
+  what holds ("a blanked saved trigger is refused"), against a temp `TASK_SERVER_DATA_DIR` — no mocks of the database, and MCP tests drive a real stdio fixture. `tests/fixtures/mcp-echo.mjs` is built on `@cubicecho/mcp-host` and serves both protocol eras (the pool settles on the modern one); `MCP_ECHO_LEGACY` in its env holds it to the 2025 handshake. `/mcp` is tested on both eras with `BOTH_ERAS` from `@cubicecho/mcp-host/testing`
 
 ## Git
 
