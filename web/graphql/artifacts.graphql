@@ -1,0 +1,31 @@
+# Everything every task has made, for the Artifacts page: one row per uri — the row the run that
+# last linked it wrote — newest first, under whatever `where` the filter bar built. The same
+# `distinct` rule as `TaskArtifacts` on the task page, so with a task picked the two agree. The
+# task's name is reached through the run, which is the relation a row has.
+query Artifacts($where: RunArtifactFilters, $limit: Int!) {
+  runArtifacts(
+    where: $where
+    distinct: [uri]
+    orderBy: { updatedAt: { direction: desc, priority: 2 }, uri: { direction: asc, priority: 1 } }
+    limit: $limit
+  ) {
+    id
+    runId
+    taskId
+    serverId
+    serverSlug
+    uri
+    name
+    title
+    mimeType
+    lastModified
+    webUrl
+    count
+    updatedAt
+    run {
+      task {
+        name
+      }
+    }
+  }
+}

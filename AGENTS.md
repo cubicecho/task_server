@@ -810,6 +810,17 @@ that rule against a real database. The driver sorts the highest `priority` first
 takes the lower number. A row links to its run as `/runs?run=<id>`, which narrows the runs list
 to that run and opens it. Stale links and retention are accepted, and written in `docs.ts`.
 
+The **Artifacts** page (`/artifacts`) is the same list without the task: `Artifacts` in
+`web/graphql/artifacts.graphql`, the same `distinct` and `orderBy`, under a `where` that
+`web/lib/artifact-filters.ts` builds from a task and a time window, and
+`tests/artifact-history.test.ts` runs that document against a real database. The window is on
+`updatedAt`, the last time a run linked the document. A document two tasks linked is one row,
+under whichever linked it last. Rows carry no `task` relation, so the name comes through
+`run { task }`. `?task=<id>` opens it filtered, which is where Produced's "See all" goes. Every
+list of artifacts is `ArtifactList` in `run-outputs.tsx`, which puts a row's facts on a line
+under the uri rather than in `ListItem`'s `meta`: `meta` never shrinks, and beside three buttons
+it left a phone's row no room for the title.
+
 **Frontend:** shadcn primitives in `web/components/ui/` with no app logic; routes in
 `web/routes/`; `@/` maps to `web/`. Every query goes through `request()` in `web/lib/gql.ts`
 with a typed document — no raw `fetch` in a component — and every mutation invalidates the
