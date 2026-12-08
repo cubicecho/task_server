@@ -1,17 +1,25 @@
 import { createLink, Outlet, useRouterState } from "@tanstack/react-router";
 import { AppBarItem, Sidebar, SidebarItem, SidebarSection } from "@/components/sidebar";
 import { SidebarLayout } from "@/components/split-layout";
-import { Activity, ListChecks, RotateCcwClock, Settings, Zap } from "@/components/ui/icons";
+import {
+  Activity,
+  FileText,
+  ListChecks,
+  RotateCcwClock,
+  Settings,
+  Zap,
+} from "@/components/ui/icons";
 
 const NAV = [
   { to: "/status", label: "Status", icon: Activity },
   { to: "/tasks", label: "Tasks", icon: ListChecks },
   { to: "/runs", label: "Runs", icon: RotateCcwClock },
+  { to: "/artifacts", label: "Artifacts", icon: FileText },
 ] as const;
 
 // At the foot of the sidebar, as telos and the rest of the ecosystem keep it. Agent profiles and
 // MCP servers are tabs of it rather than places of their own: they are configured once and
-// visited rarely, where the three above are where the work is.
+// visited rarely, where the four above are where the work is.
 const SETTINGS = { to: "/settings", label: "Settings", icon: Settings } as const;
 
 // The row and the bar's icon name no router; the router supplies the `href` and the click.

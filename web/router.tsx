@@ -65,6 +65,16 @@ const runsRoute = createRoute({
   component: lazyRouteComponent(() => import("@/routes/runs"), "RunsRoute"),
 });
 
+const artifactsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/artifacts",
+  // `?task=<id>` opens with that task picked — where a task's Produced list sends "See all".
+  validateSearch: (search: Record<string, unknown>): { task?: string } => ({
+    task: typeof search.task === "string" && search.task ? search.task : undefined,
+  }),
+  component: lazyRouteComponent(() => import("@/routes/artifacts"), "ArtifactsRoute"),
+});
+
 const mcpRoute = createRoute({
   getParentRoute: () => rootRoute,
   // Not `/mcp`: that path is the MCP endpoint the server answers on, and in dev the vite
@@ -114,6 +124,7 @@ export const router = createRouter({
     taskNewRoute,
     taskEditRoute,
     runsRoute,
+    artifactsRoute,
     mcpRoute,
     agentsRoute,
     oldMcpRoute,

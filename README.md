@@ -421,7 +421,9 @@ A run's **Outputs** are the `resource_link`s its tool calls answered with. The t
 a link to the run that last touched each — so a weekly task that rewrites one document shows it
 once, not fifty-two times. It is the generated `runArtifacts` list with `distinct: [uri]`, which
 keeps the newest row of each uri before the page is cut, so twenty rows are twenty documents.
-`tests/task-artifacts.test.ts` asks it of a real database. Two things it does not do:
+`tests/task-artifacts.test.ts` asks it of a real database. **Artifacts** in the sidebar is the
+same list across every task, filtered by task and by when a run last linked each document;
+Produced's "See all" opens it on that task. Two things neither does:
 
 - **A link can go stale.** A row is what the server said when the run linked it. A document
   moved or deleted on its server keeps its old link here; a move shows up as a new row under the

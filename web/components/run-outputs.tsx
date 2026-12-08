@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Eye } from "@/components/ui/icons";
+import { ItemDescription } from "@/components/ui/item";
 import { useToast } from "@/components/ui/toast";
 import { formatDateTime } from "@/lib/format";
 import { request } from "@/lib/gql";
@@ -86,8 +87,11 @@ function ArtifactPreview({ artifact, onClose }: { artifact: ArtifactRow; onClose
 
 /**
  * Artifact rows with their ways out — Open, Preview and Copy by `artifactActions` — and the
- * preview dialog they open. Each list says what goes in a row's `meta` and may put one more
+ * preview dialog they open. Each list says what goes in a row's facts and may put one more
  * button ahead of the three.
+ *
+ * The facts are a line under the uri rather than `ListItem`'s `meta`: `meta` does not shrink, so
+ * a run of facts beside three buttons left a phone's row no room for the title at all.
  */
 export function ArtifactList<T extends ArtifactRow>({
   label,
@@ -110,13 +114,23 @@ export function ArtifactList<T extends ArtifactRow>({
         contentSlot={artifacts.map((artifact) => {
           const name = artifactLabel(artifact);
           const actions = artifactActions(artifact);
+          const facts = meta(artifact);
+          // The uri under a name that is not already it, so the row says where it lives.
+          const uri = name === artifact.uri ? null : artifact.uri;
           return (
             <ListItem
               key={artifact.id}
               title={name}
-              // The uri under a name that is not already it, so the row says where it lives.
-              description={name === artifact.uri ? undefined : artifact.uri}
-              meta={meta(artifact) || undefined}
+              description={
+                uri || facts ? (
+                  <>
+                    {uri ? <ItemDescription className="break-all">{uri}</ItemDescription> : null}
+                    {facts ? (
+                      <ItemDescription className="text-xs tabular-nums">{facts}</ItemDescription>
+                    ) : null}
+                  </>
+                ) : undefined
+              }
               actionSlot={
                 <>
                   {leadingActionSlot?.(artifact, name)}

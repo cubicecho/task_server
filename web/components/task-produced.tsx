@@ -45,6 +45,14 @@ export function TaskProduced({ taskId }: { taskId: string }) {
     <Section
       title="Produced"
       description={DESCRIPTION}
+      actionSlot={
+        <Button
+          variant="outline"
+          size="sm"
+          linkSlot={<Link to="/artifacts" search={{ task: taskId }} />}
+          content="See all"
+        />
+      }
       contentSlot={
         rows.length === 0 ? (
           <LoadState query={produced} what="what this task has produced" count={0} />
