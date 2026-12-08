@@ -131,8 +131,16 @@ mutation BackfillTask(
   $to: String!
   $payload: JSON
   $skipDone: Boolean
+  $parallel: Boolean
 ) {
-  backfillTask(taskId: $taskId, from: $from, to: $to, payload: $payload, skipDone: $skipDone) {
+  backfillTask(
+    taskId: $taskId
+    from: $from
+    to: $to
+    payload: $payload
+    skipDone: $skipDone
+    parallel: $parallel
+  ) {
     queued {
       id
       runDate

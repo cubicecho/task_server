@@ -1,0 +1,1 @@
+ALTER TABLE "runs" ADD COLUMN "parallel" boolean DEFAULT false NOT NULL;

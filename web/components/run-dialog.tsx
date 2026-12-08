@@ -133,7 +133,13 @@ function BodyForm({
   onRun: (request: RunRequest) => void;
 }) {
   const form = useAppForm({
-    defaultValues: { body: prefill, runDate: runDate ?? "", through: "", skipDone: true },
+    defaultValues: {
+      body: prefill,
+      runDate: runDate ?? "",
+      through: "",
+      skipDone: true,
+      parallel: true,
+    },
     onSubmit: ({ value }) => {
       onRun({
         // Already known to parse — the field refuses to submit otherwise.
@@ -141,6 +147,7 @@ function BodyForm({
         runDate: value.runDate || undefined,
         through: value.through || undefined,
         skipDone: value.skipDone,
+        parallel: value.parallel,
       });
       onClose();
     },
@@ -184,7 +191,7 @@ function BodyForm({
             form={form}
             name="through"
             label="Through"
-            description="Optional. A later day makes this a range: one run for each day in it the task's schedule would have fired on, queued and run one after another."
+            description="Optional. A later day makes this a range: one run for each day in it the task's schedule would have fired on, queued to run as slots free up."
             type="date"
             max={dayOf(new Date())}
             validators={{
@@ -198,6 +205,12 @@ function BodyForm({
             name="skipDone"
             label="Skip days that already ran"
             description="For a range: leave out days that already have a run that finished ok."
+          />
+          <CheckboxField
+            form={form}
+            name="parallel"
+            label="Run days side by side"
+            description="For a range: start several days at once, up to the run limit in Settings. Untick it for a task whose days build on each other or rewrite one document."
           />
           <TextareaField
             form={form}

@@ -842,8 +842,10 @@ const baseSchema = new GraphQLSchema({
           `${MAX_BACKFILL_DAYS} days, ending no later than today) that the task's enabled ` +
           "cron triggers would have fired on, each rendering its own day as `{{run.date}}`. " +
           "A day is one run however often the schedule fires on it. The runs wait in the " +
-          "queue and run one at a time, oldest first, so this answers at once with what it " +
-          "queued rather than waiting for them. A task with no enabled cron trigger is " +
+          "queue and start oldest first, so this answers at once with what it queued rather " +
+          "than waiting for them. `parallel`, on by default, runs the days side by side up to " +
+          "the server's run limit; false runs them one at a time, for a task whose days build " +
+          "on each other. A task with no enabled cron trigger is " +
           "refused (`NO_SCHEDULE`): use `runTask` with `runDate` for a single day instead.\n\n" +
           "`skipDone`, on by default, leaves out days that already have a run that finished " +
           "`ok`. `payload` is given to every run, as `runTask`'s is. The runs are " +
@@ -854,6 +856,7 @@ const baseSchema = new GraphQLSchema({
           to: { type: new GraphQLNonNull(GraphQLString) },
           payload: { type: GraphQLJSON },
           skipDone: { type: GraphQLBoolean, defaultValue: true },
+          parallel: { type: GraphQLBoolean, defaultValue: true },
         },
         resolve: async (
           _source,
@@ -863,6 +866,7 @@ const baseSchema = new GraphQLSchema({
             to: string;
             payload?: unknown;
             skipDone?: boolean | null;
+            parallel?: boolean | null;
           },
         ) => {
           try {
@@ -872,6 +876,7 @@ const baseSchema = new GraphQLSchema({
               to: args.to,
               payload: args.payload ?? undefined,
               skipDone: args.skipDone ?? true,
+              parallel: args.parallel ?? true,
             });
           } catch (error) {
             if (error instanceof BackfillRefusedError) {

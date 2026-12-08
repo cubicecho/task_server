@@ -62,6 +62,7 @@ export function useBackfillTask() {
       to: string;
       payload?: unknown;
       skipDone: boolean;
+      parallel: boolean;
     }) => request(BackfillTaskDocument, variables),
     onSuccess: ({ backfillTask: { queued, skipped } }) => {
       const already = skipped.length ? ` (${plural(skipped.length, "day")} already ran)` : "";
@@ -85,6 +86,8 @@ export interface RunRequest {
   through?: string;
   /** Leave out the days in the range that already ran. */
   skipDone: boolean;
+  /** Run the range's days side by side, up to the run limit. */
+  parallel: boolean;
 }
 
 /**
@@ -94,9 +97,9 @@ export interface RunRequest {
  */
 export function useStartRun(run: ReturnType<typeof useRunTask>) {
   const backfill = useBackfillTask();
-  return (taskId: string, { payload, runDate, through, skipDone }: RunRequest) => {
+  return (taskId: string, { payload, runDate, through, skipDone, parallel }: RunRequest) => {
     if (through && runDate) {
-      backfill.mutate({ taskId, from: runDate, to: through, payload, skipDone });
+      backfill.mutate({ taskId, from: runDate, to: through, payload, skipDone, parallel });
     } else {
       run.mutate({ taskId, payload, runDate });
     }

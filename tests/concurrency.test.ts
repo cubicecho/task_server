@@ -250,3 +250,72 @@ test("a run asked for by hand at a task already running is refused without a ski
   expect(result.errors?.[0]?.message).toMatch(/already running/);
   expect(await runsFor(ids.first.taskId)).toHaveLength(before);
 });
+
+/** Backfill days for `name`, written as `backfillTask` writes them, oldest first. */
+async function backfillRows(name: string, count: number, parallel: boolean) {
+  const start = Date.now() - 60_000;
+  return await db
+    .insert(tables.runs)
+    .values(
+      Array.from({ length: count }, (_, index) => ({
+        taskId: ids[name].taskId,
+        status: "queued" as const,
+        parallel,
+        runDate: `2026-11-0${index + 1}`,
+        startedAt: new Date(start + index),
+      })),
+    )
+    .returning();
+}
+
+test("a backfill's parallel days run side by side, up to the limit and no further", async () => {
+  await limit(2);
+  const days = await backfillRows("first", 3, true);
+
+  await runner.drainQueue();
+  const status = async () =>
+    await Promise.all(days.map(async (day) => (await runById(day.id)).status));
+  // Two of one task at once: the limit is the only thing holding the third back.
+  await until(async () => (await status()).filter((s) => s === "running").length === 2);
+  expect(await status()).toEqual(["running", "running", "queued"]);
+  expect(runner.runningRunIds().size).toBe(2);
+
+  // Stopping the task stops every day it has going, and the third takes a freed slot.
+  expect(runner.stopTask(ids.first.taskId)).toBe(true);
+  await until(async () => (await runById(days[2].id)).status === "running");
+  expect((await runById(days[0].id)).status).toBe("stopped");
+});
+
+test("a backfill asked to go a day at a time still does, however many slots are free", async () => {
+  await limit(0);
+  const days = await backfillRows("first", 2, false);
+
+  await runner.drainQueue();
+  await until(async () => (await runById(days[0].id)).status === "running");
+  expect((await runById(days[1].id)).status).toBe("queued");
+});
+
+test("a firing at a task running its backfill side by side is still a skip", async () => {
+  await limit(0);
+  const days = await backfillRows("first", 2, true);
+  await runner.drainQueue();
+  await until(async () => runner.runningRunIds().size === 2);
+
+  // Only parallel runs share a task: a cron tick or a webhook landing mid-backfill does not.
+  const again = refused(await fire("first"));
+  expect(again.queued).toBe(false);
+  expect((await runById(again.run.id)).status).toBe("skipped");
+  expect(days).toHaveLength(2);
+});
+
+test("a parallel day waits behind a run of its task that is not parallel", async () => {
+  await limit(0);
+  started(await fire("first"));
+  const [day] = await backfillRows("first", 1, true);
+
+  await runner.drainQueue();
+  expect((await runById(day.id)).status).toBe("queued");
+
+  runner.stopTask(ids.first.taskId);
+  await until(async () => (await runById(day.id)).status === "running");
+});

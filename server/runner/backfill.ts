@@ -30,6 +30,11 @@ export interface Backfill {
   payload?: unknown;
   /** Leave out the days that already have a run that finished `ok`. */
   skipDone?: boolean;
+  /**
+   * Let the days run side by side, up to the server's run limit, rather than one at a time.
+   * Off for a task whose days build on each other, or rewrite one document.
+   */
+  parallel?: boolean;
 }
 
 /** What a backfill queued, and which of the schedule's days it left out because they ran. */
@@ -50,8 +55,9 @@ export interface BackfillResult {
  * written straight into the queue, past `enqueue`'s one-waiting-row-per-trigger rule, which
  * exists to fold a sender's repeats into one and would fold the days into the last of them.
  * Each row's `startedAt` is a millisecond after the one before, because that is the column the
- * drain orders by: the days run oldest first, and one at a time, since the drain steps over a
- * task already in flight.
+ * drain orders by, so the days start oldest first. With `parallel` the rows say so, and the
+ * drain starts the next day beside the last, up to `settings.maxConcurrentRuns`; without it
+ * they run one at a time, since the drain steps over a task already in flight.
  *
  * A disabled task is queued like any other, and each row is finished as `skipped` when its
  * turn comes — the queue's own rule, and the same answer a waiting cron firing gets.
@@ -62,6 +68,7 @@ export async function backfillTask({
   to,
   payload,
   skipDone = true,
+  parallel = true,
 }: Backfill): Promise<BackfillResult> {
   for (const day of [from, to]) {
     if (!isRunDate(day)) {
@@ -143,6 +150,7 @@ export async function backfillTask({
         error: reason,
         payload: payload ?? null,
         runDate,
+        parallel,
         startedAt: new Date(start + index),
       })),
     )
