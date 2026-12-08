@@ -1,4 +1,4 @@
-import { UriTemplate } from "@cubicecho/mcp-host";
+import { UriTemplate } from "@modelcontextprotocol/client";
 
 /**
  * A resource template's variables, and the uri once they are filled in — by the SDK's own RFC
