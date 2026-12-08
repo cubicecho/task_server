@@ -139,6 +139,10 @@ export const COLUMN_DOCS: ColumnDocs = {
       "The day this run stands for, which `{{run.date}}` rendered: the day a cron firing was due " +
       "on in its trigger's timezone, the day asked for when started by hand, otherwise the day " +
       "it started. Null on runs from before it was kept.",
+    parallel:
+      "Queued by a `backfillTask` that let its days run side by side: it may run beside the " +
+      "same task's other parallel runs, up to the server's run limit. False for every other " +
+      "run, which keeps its task to one run at a time.",
     blockedBy: "`skipped` only: the run that was in the way.",
     attempts:
       "How many firings this row accounts for. One for a run; more for a skip that the same " +

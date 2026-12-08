@@ -238,6 +238,13 @@ export const runs = pgTable(
      */
     runDate: date({ mode: "string" }),
     /**
+     * A backfill run that may run beside the same task's other parallel runs. Everything else
+     * keeps a task to one run at a time — a cron tick or a webhook that meets its own task is a
+     * skip — and so does a backfill asked to go a day at a time, for a task whose days build on
+     * each other or rewrite one document. See `claim` in `server/runner/run.ts`.
+     */
+    parallel: boolean().notNull().default(false),
+    /**
      * A skip is a fact about a pair — this trigger fired while that run was going — so it is
      * recorded against the run it collided with, and a second delivery into the same collision
      * bumps `attempts` rather than writing another row. Without that, a webhook posted every

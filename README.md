@@ -182,9 +182,11 @@ day picked in the Run dialog (the calendar button on a task, or `runDate` on `ru
 that day, and anything else is for today. That is how a task that missed some days is caught
 up, and the dialog does a range of them in one go: give "Through" as well as "Run as of" (or call
 `backfillTask`) and it queues one run for each day in the range the task's enabled cron triggers
-would have fired on — one a day however often the schedule fires, oldest first, one at a time,
-each asked about its own day. Days that already have a run that finished `ok` are left out
-unless you untick "Skip days that already ran". A range ends today at the latest and covers at
+would have fired on — one a day however often the schedule fires, started oldest first, each
+asked about its own day. They run side by side up to the run limit in Settings; untick "Run days
+side by side" for a task whose days build on each other, and they go one at a time. Days that
+already have a run that finished `ok` are left out unless you untick "Skip days that already
+ran". A range ends today at the latest and covers at
 most 366 days, and a task with no enabled cron trigger is refused: with no schedule there is no
 day it would have run on, so it is caught up a day at a time.
 

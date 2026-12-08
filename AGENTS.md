@@ -383,7 +383,7 @@ kept on `queued` and `skipped` rows, and a collapsed row takes the newest day wi
 payload. Like `{{event}}` it does not set `placed`.
 
 **A range of missed days is a backfill, and it writes past `enqueue`.** `backfillTask(taskId,
-from, to, payload, skipDone)` (`server/runner/backfill.ts`, the Run dialog's "Through") queues one
+from, to, payload, skipDone, parallel)` (`server/runner/backfill.ts`, the Run dialog's "Through") queues one
 `queued` row per day in the range that the task's *enabled cron triggers* would have fired on —
 `firingDays` in `server/scheduler/firing-days.ts` asks node-cron's own `match` in each trigger's
 zone, one candidate moment per day, since only an expression's day fields depend on the day. A
@@ -392,10 +392,19 @@ with no enabled cron trigger is refused (`NO_SCHEDULE`) rather than given every 
 decided, not left. The rows are inserted directly, not through `enqueue`, whose
 one-row-per-trigger collapse would fold the days into the last one; they name no trigger, as a
 "Run as of" does, and each `startedAt` is a millisecond after the last because that is the
-column the drain orders by — so the days run oldest first, one at a time, since the drain steps
-over a task already in flight. `skipDone` (default on) leaves out days with a run that finished
+column the drain orders by — so the days start oldest first. `skipDone` (default on) leaves out days with a run that finished
 `ok`; a failed day is still missing its work. A range ends today at the latest and covers at most
 `MAX_BACKFILL_DAYS` (366). It is a tool on `/mcp` (`backfill_task`), with `run_task`'s hints.
+
+`parallel` (default on, the dialog's "Run days side by side") is the one way a task holds more
+than one slot. The rows carry `runs.parallel`, `inFlight` holds a set of slots per task, and
+`claim` lets a run share its task only when it and everything the task has going are parallel:
+the drain starts the next day beside the last until `maxConcurrentRuns` is reached, while a cron
+tick or a webhook that lands mid-backfill is still a skip, and a backfill day waits behind a
+run that is not one. `stopTask` stops every run the task has going. Off, the days run one at a
+time, oldest first, for a task whose days build on each other or rewrite one document — a
+parallel backfill finishes its days in whatever order they end. `tests/concurrency.test.ts`
+holds all four rules.
 
 **An agent profile is a settings row, not a second config.** A task may name one
 (`tasks.agentId`, null for the settings row, which is every task until somebody makes a profile),

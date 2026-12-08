@@ -596,6 +596,7 @@ enum RunDistinctColumn {
   finishedAt
   payload
   runDate
+  parallel
   blockedBy
   attempts
   output
@@ -1212,6 +1213,11 @@ type Run {
   """
   runDate: Date
 
+  """
+  Queued by a `backfillTask` that let its days run side by side: it may run beside the same task's other parallel runs, up to the server's run limit. False for every other run, which keeps its task to one run at a time.
+  """
+  parallel: Boolean!
+
   """`skipped` only: the run that was in the way."""
   blockedBy: String
 
@@ -1459,6 +1465,7 @@ type RunCountNonNullAggregate {
   finishedAt: Int!
   payload: Int!
   runDate: Int!
+  parallel: Int!
   blockedBy: Int!
   attempts: Int!
   output: Int!
@@ -1539,6 +1546,11 @@ type RunGroupKeys {
   promptTokens: Int
   completionTokens: Int
   totalTokens: Int
+
+  """
+  Queued by a `backfillTask` that let its days run side by side: it may run beside the same task's other parallel runs, up to the server's run limit. False for every other run, which keeps its task to one run at a time.
+  """
+  parallel: Boolean
 }
 
 """
@@ -4464,6 +4476,11 @@ input RunFilters {
   """
   runDate: StringFilter
 
+  """
+  Queued by a `backfillTask` that let its days run side by side: it may run beside the same task's other parallel runs, up to the server's run limit. False for every other run, which keeps its task to one run at a time.
+  """
+  parallel: BooleanFilter
+
   """`skipped` only: the run that was in the way."""
   blockedBy: StringFilter
 
@@ -4572,6 +4589,7 @@ input RunOrderBy {
   finishedAt: InnerOrder
   payload: InnerOrder
   runDate: InnerOrder
+  parallel: InnerOrder
   blockedBy: InnerOrder
   attempts: InnerOrder
   output: InnerOrder
@@ -4639,6 +4657,7 @@ input RunCountNonNullHaving {
   finishedAt: AggregateNumberFilter
   payload: AggregateNumberFilter
   runDate: AggregateNumberFilter
+  parallel: AggregateNumberFilter
   blockedBy: AggregateNumberFilter
   attempts: AggregateNumberFilter
   output: AggregateNumberFilter
@@ -6244,6 +6263,7 @@ enum RunGroupByColumn {
   startedAt
   finishedAt
   runDate
+  parallel
   blockedBy
   attempts
   output
@@ -6762,11 +6782,11 @@ type Mutation {
   runTask(taskId: String!, payload: JSON, runDate: String): Run!
 
   """
-  Catches up a range of days a task missed: queues one run for each day from `from` through `to` (both `YYYY-MM-DD`, at most 366 days, ending no later than today) that the task's enabled cron triggers would have fired on, each rendering its own day as `{{run.date}}`. A day is one run however often the schedule fires on it. The runs wait in the queue and run one at a time, oldest first, so this answers at once with what it queued rather than waiting for them. A task with no enabled cron trigger is refused (`NO_SCHEDULE`): use `runTask` with `runDate` for a single day instead.
+  Catches up a range of days a task missed: queues one run for each day from `from` through `to` (both `YYYY-MM-DD`, at most 366 days, ending no later than today) that the task's enabled cron triggers would have fired on, each rendering its own day as `{{run.date}}`. A day is one run however often the schedule fires on it. The runs wait in the queue and start oldest first, so this answers at once with what it queued rather than waiting for them. `parallel`, on by default, runs the days side by side up to the server's run limit; false runs them one at a time, for a task whose days build on each other. A task with no enabled cron trigger is refused (`NO_SCHEDULE`): use `runTask` with `runDate` for a single day instead.
   
   `skipDone`, on by default, leaves out days that already have a run that finished `ok`. `payload` is given to every run, as `runTask`'s is. The runs are hand-started and name no trigger.
   """
-  backfillTask(taskId: String!, from: String!, to: String!, payload: JSON, skipDone: Boolean = true): Backfill!
+  backfillTask(taskId: String!, from: String!, to: String!, payload: JSON, skipDone: Boolean = true, parallel: Boolean = true): Backfill!
 
   """
   Calls off a running task. False means it was not running — a stale button, not a failure. The run is recorded as `stopped`.

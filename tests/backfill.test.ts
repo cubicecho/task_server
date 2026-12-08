@@ -117,10 +117,26 @@ test("a backfill queues one hand-started run per firing day, which run oldest fi
 
   await until(async () => (await runsOf(row.id)).every((run) => run.status === "ok"), 10_000);
   // One row per day — not folded into one the way a trigger's repeated firings are — and each
-  // prompt saw its own day, in order, because the drain runs a task's rows one at a time.
+  // prompt saw its own day. Side by side by default, so in whatever order they finished.
   expect((await runsOf(row.id)).map((run) => run.runDate)).toEqual(WEEK.slice(0, 5));
-  expect(prompts.filter((prompt) => prompt.startsWith("weekdays"))).toEqual(
+  expect(prompts.filter((prompt) => prompt.startsWith("weekdays")).sort()).toEqual(
     WEEK.slice(0, 5).map((day) => `weekdays for ${day}.`),
+  );
+});
+
+test("a backfill asked to go a day at a time runs its days in order", async () => {
+  const row = await task("in order", [["0 9 * * 1-5", "America/Chicago"]]);
+  const { queued } = await backfill.backfillTask({
+    taskId: row.id,
+    from: WEEK[0],
+    to: WEEK[6],
+    parallel: false,
+  });
+  expect(queued.every((run) => !run.parallel)).toBe(true);
+
+  await until(async () => (await runsOf(row.id)).every((run) => run.status === "ok"), 10_000);
+  expect(prompts.filter((prompt) => prompt.startsWith("in order"))).toEqual(
+    WEEK.slice(0, 5).map((day) => `in order for ${day}.`),
   );
 });
 

@@ -1,5 +1,5 @@
 import { emit, errorMessage, type RunEventInput, RunEventKind } from "@cubicecho/agent-core";
-import { and, asc, eq, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, notInArray, or, sql } from "drizzle-orm";
 import { dayOf } from "../../shared/run-date.ts";
 import { db } from "../db/client.ts";
 import { type Run, runs, type Step, steps, type Task, tasks } from "../db/schema.ts";
@@ -11,16 +11,33 @@ import { metricsCollector } from "./metrics.ts";
 import { configForTask } from "./profile.ts";
 
 /**
- * Tasks in flight, so a slow task cannot be started on top of itself — and so a run can be
- * called off. The controller is the only handle on a run once it has started: the loop is
+ * Runs in flight, by task, so a slow task cannot be started on top of itself — and so a run can
+ * be called off. The controller is the only handle on a run once it has started: the loop is
  * inside `runAgent`, and nothing else can reach it.
+ *
+ * A task holds one slot, except while a backfill runs its days side by side: those runs are
+ * `parallel`, and a task may hold several of them, and nothing else, at once — see `claim`.
  */
-const inFlight = new Map<string, Slot>();
+const inFlight = new Map<string, Set<Slot>>();
 
-/** A task's claim on a run. `runId` is empty for the width of the insert that makes the run. */
+/** A run's claim on a slot. `runId` is empty for the width of the insert that makes the run. */
 interface Slot {
   runId: string;
   controller: AbortController;
+  /** A backfill run that may share its task with other parallel runs. */
+  parallel: boolean;
+}
+
+/** Every slot taken, across every task. */
+const slots = () => [...inFlight.values()].flatMap((held) => [...held]);
+
+/** Gives a slot back, and forgets the task once it holds none. */
+function release(taskId: string, slot: Slot) {
+  const held = inFlight.get(taskId);
+  held?.delete(slot);
+  if (held?.size === 0) {
+    inFlight.delete(taskId);
+  }
 }
 
 /**
@@ -50,7 +67,11 @@ export const runningTaskIds = () => new Set(inFlight.keys());
  * ids is a value some caller will eventually compare against by accident.
  */
 export const runningRunIds = () =>
-  new Set([...inFlight.values()].map((entry) => entry.runId).filter(Boolean));
+  new Set(
+    slots()
+      .map((entry) => entry.runId)
+      .filter(Boolean),
+  );
 
 /**
  * Calls off a running task. Returns false if it was not running — which is the honest answer
@@ -60,11 +81,15 @@ export const runningRunIds = () =>
  * to come back on its own, and the loop stops on the step after.
  */
 export function stopTask(taskId: string): boolean {
-  const entry = inFlight.get(taskId);
-  if (!entry) {
+  const held = inFlight.get(taskId);
+  if (!held) {
     return false;
   }
-  entry.controller.abort();
+  // Every run the task has going: a backfill running its days side by side is stopped whole,
+  // since "stop this task" is the only handle a person has on it.
+  for (const entry of held) {
+    entry.controller.abort();
+  }
   return true;
 }
 
@@ -98,7 +123,7 @@ const capacity = async () => (await loadSettings()).maxConcurrentRuns;
 const today = () => dayOf(new Date());
 
 /** Whether every slot is taken. A limit of zero is no ceiling, so nothing fills it. */
-const isFull = (limit: number) => limit > 0 && inFlight.size >= limit;
+const isFull = (limit: number) => limit > 0 && slots().length >= limit;
 
 /** The rows one trigger wrote — or, with no trigger, the ones started by hand. */
 const firedBy = (triggerId?: string) =>
@@ -111,16 +136,21 @@ const firedBy = (triggerId?: string) =>
  * `await` is not a limit, because two firings that arrive in the same tick both pass it and both
  * start. `runId` is filled in a moment later — what the entry has to carry from this instant is
  * that the slot is spoken for, and the controller that can call the run off.
+ *
+ * A task already running refuses another run, unless both are `parallel` — a backfill's days,
+ * asked to run side by side. A parallel run still waits behind one that is not, and the other
+ * way round, so a cron tick never lands in the middle of a backfill or a backfill on a run.
  */
-function claim(taskId: string, name: string, limit: number) {
-  if (inFlight.has(taskId)) {
+function claim(taskId: string, name: string, limit: number, parallel = false) {
+  const held = inFlight.get(taskId);
+  if (held && (!parallel || [...held].some((entry) => !entry.parallel))) {
     throw new TaskBusyError(`task "${name}" is already running`);
   }
   if (isFull(limit)) {
-    throw new AtCapacityError(`${inFlight.size} runs already going, and the limit is ${limit}`);
+    throw new AtCapacityError(`${slots().length} runs already going, and the limit is ${limit}`);
   }
-  const entry: Slot = { runId: "", controller: new AbortController() };
-  inFlight.set(taskId, entry);
+  const entry: Slot = { runId: "", controller: new AbortController(), parallel };
+  inFlight.set(taskId, (held ?? new Set()).add(entry));
   return entry;
 }
 
@@ -163,12 +193,12 @@ export async function startTask(
       .returning();
 
     entry.runId = run.id;
-    return { run, done: execute({ run, task, flow, payload, controller: entry.controller }) };
+    return { run, done: execute({ run, task, flow, payload, slot: entry }) };
   } catch (error) {
     // The slot was claimed before there was a run to hang it on, so a failure between the two
     // has to give it back — otherwise a database that hiccups once leaks a slot for the life of
     // the process, and the limit ratchets down to nothing.
-    inFlight.delete(taskId);
+    release(taskId, entry);
     throw error;
   }
 }
@@ -206,7 +236,8 @@ export async function fireTask(
   // is the run whose finishing is most likely to free the slot. Either way the skip has a run
   // to collapse against, which is what stops a webhook posted every second at a busy server
   // writing a row a second.
-  const blocking = inFlight.get(taskId)?.runId ?? [...inFlight.values()][0]?.runId;
+  const own = inFlight.get(taskId);
+  const blocking = (own ? [...own][0] : slots()[0])?.runId;
   try {
     const { run, done } = await startTask(taskId, triggerId, payload, runDate);
     return { started: true, run, done };
@@ -384,15 +415,24 @@ async function drainOnce(): Promise<void> {
         return;
       }
 
+      // A task already running is stepped over — unless what is waiting is a parallel run and
+      // everything the task has going is parallel too: a backfill's next day, beside its last.
       const busy = [...inFlight.keys()];
+      const exclusive = [...inFlight]
+        .filter(([, held]) => [...held].some((entry) => !entry.parallel))
+        .map(([taskId]) => taskId);
+      const startable = busy.length
+        ? or(
+            notInArray(runs.taskId, busy),
+            exclusive.length
+              ? and(eq(runs.parallel, true), notInArray(runs.taskId, exclusive))
+              : eq(runs.parallel, true),
+          )
+        : undefined;
       const [next] = await db
         .select()
         .from(runs)
-        .where(
-          busy.length
-            ? and(eq(runs.status, "queued"), notInArray(runs.taskId, busy))
-            : eq(runs.status, "queued"),
-        )
+        .where(and(eq(runs.status, "queued"), startable))
         // Oldest first: the queue is a queue. `startedAt` on a waiting row is when it was
         // written down, and is reset to the real start when it runs.
         .orderBy(asc(runs.startedAt))
@@ -430,7 +470,7 @@ async function startQueued(waiting: Run): Promise<boolean> {
 
   let entry: Slot;
   try {
-    entry = claim(task.id, task.name, await capacity());
+    entry = claim(task.id, task.name, await capacity(), waiting.parallel);
   } catch (error) {
     if (error instanceof RunRefusedError) {
       return false;
@@ -449,7 +489,7 @@ async function startQueued(waiting: Run): Promise<boolean> {
     // Deleted, or drained by someone else, between the pick and the update. The slot goes back
     // and the drain carries on with whatever is behind it.
     if (!run) {
-      inFlight.delete(task.id);
+      release(task.id, entry);
       return true;
     }
 
@@ -461,11 +501,11 @@ async function startQueued(waiting: Run): Promise<boolean> {
       task,
       flow,
       payload: run.payload,
-      controller: entry.controller,
+      slot: entry,
     }).catch((error: unknown) => console.error(`[queue] ${task.name}: ${errorMessage(error)}`));
     return true;
   } catch (error) {
-    inFlight.delete(task.id);
+    release(task.id, entry);
     throw error;
   }
 }
@@ -476,14 +516,15 @@ async function execute({
   task,
   flow,
   payload,
-  controller,
+  slot,
 }: {
   run: Run;
   task: Task;
   flow: Step[];
   payload?: unknown;
-  controller: AbortController;
+  slot: Slot;
 }): Promise<Run> {
+  const { controller } = slot;
   // Everything the run says as it goes, for anyone watching it — see the event bus in `@cubicecho/agent-core`.
   // Kept here as well, for the summary on the row: the bus forgets a run a minute after it ends.
   const collected = metricsCollector();
@@ -534,7 +575,7 @@ async function execute({
     void hooks?.end("error", "");
     return await finish(run.id, { status: "error", error: message, metrics: collected.metrics() });
   } finally {
-    inFlight.delete(task.id);
+    release(task.id, slot);
     // The slot is free, so whatever was waiting for one can have it.
     drainSoon();
     // Whatever the endpoint refused this run, the next boot need not be refused it again.
