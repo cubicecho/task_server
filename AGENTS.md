@@ -539,7 +539,8 @@ prompt: `{{resource:<slug>:<uri>}}` names data whose point is what it says now. 
 `shared/resource-placeholder.ts`, read by the runner and written by the web app's
 `McpResourceButton` (beside `McpPromptButton`, listing `mcpResources` and filling a template's
 variables through `mcpResourceCompletion`, the pool's `complete()` with a `ref/resource`; the
-template is expanded by the SDK's own `UriTemplate`, in `web/lib/resource-template.ts`). Both
+template is expanded by the SDK's own `UriTemplate`, in `web/lib/resource-template.ts`, imported from
+`@cubicecho/mcp-host/browser` because the package root reaches `node:http` and breaks the bundle). Both
 fields are the operator's and not in `TOOLS`. The free-text blank with suggestions under it is
 `web/components/completion-field.tsx`, shared by both pickers.
 
