@@ -1,6 +1,6 @@
 import { appendFileSync } from "node:fs";
-import { createMcpServer, inputRequired } from "@cubicecho/mcp-host";
-import { serveStdio } from "@cubicecho/mcp-host/stdio";
+import { createMcpServer, inputRequired, ProtocolEra } from "@cubicecho/mcp-host";
+import { StdioServerTransport, serveStdio } from "@cubicecho/mcp-host/stdio";
 
 // One line per process started. The pool is supposed to keep one child per configured server,
 // and nothing it exposes can tell one child from two — so the children say so themselves.
@@ -423,8 +423,7 @@ const factory = createMcpServer({
 // Both eras, settling on the modern one for a client that asks for it. `MCP_ECHO_LEGACY` serves only
 // the 2025 handshake, so a suite can run against each era.
 if (process.env.MCP_ECHO_LEGACY) {
-  const { StdioServerTransport } = await import("@modelcontextprotocol/server/stdio");
-  await (await factory({ era: "legacy" })).connect(new StdioServerTransport());
+  await (await factory({ era: ProtocolEra.Legacy })).connect(new StdioServerTransport());
 } else {
   serveStdio(factory);
 }
