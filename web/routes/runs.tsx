@@ -47,7 +47,7 @@ import {
   WINDOWS,
 } from "@/lib/run-filters";
 import { RUN_STATUSES } from "@/lib/run-status";
-import { useRefreshRuns, useRunTask, useStopTask } from "@/lib/use-task-run";
+import { useRefreshRuns, useRunTask, useStartRun, useStopTask } from "@/lib/use-task-run";
 import { cn } from "@/lib/utils";
 import { describeElicitation, type ElicitationNote } from "../../shared/elicitations.ts";
 import type { ResourceRead } from "../../shared/resource-placeholder.ts";
@@ -652,7 +652,7 @@ export function RunsRoute() {
     onSuccess: refresh,
   });
 
-  const start = useRunTask();
+  const startRun = useStartRun(useRunTask());
   const stop = useStopTask();
 
   return (
@@ -821,9 +821,7 @@ export function RunsRoute() {
               body={replay.payload}
               runDate={replay.run.runDate ?? undefined}
               onClose={() => setReplay(null)}
-              onRun={(payload, runDate) =>
-                start.mutate({ taskId: replay.run.taskId, payload, runDate })
-              }
+              onRun={(request) => startRun(replay.run.taskId, request)}
             />
           ) : null}
         </>

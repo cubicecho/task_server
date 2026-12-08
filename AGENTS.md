@@ -239,7 +239,7 @@ as an agent: a field added to the listing that the map denies is a tool that is 
 called, and refuses every time, which an agent cannot tell from a broken server.
 
 **The `/mcp` surface is curated, not the whole schema.** `server/mcp-endpoint.ts` lists the
-seventeen tools an outside client gets. Nothing that empties a table in one call, and nothing
+eighteen tools an outside client gets. Nothing that empties a table in one call, and nothing
 that reads the API key. A new tool goes in that list deliberately, with a `HINTS` entry if the
 generated description does not say enough. The driver renames after it filters, so the `include`
 list names GraphQL fields in camelCase while `HINTS` — and the client — sees the snake_case tool
@@ -380,9 +380,22 @@ the day it was for. `runTask(runDate:)` and the Run dialog's "Run as of" set it 
 still name no trigger, for the reason a replayed payload does not; everything else writes
 today. It threads `fireTask` → `startTask` → `runFlow` → `renderPrompt` beside the payload, is
 kept on `queued` and `skipped` rows, and a collapsed row takes the newest day with the newest
-payload. Like `{{event}}` it does not set `placed`. Catching up a range of missed days in one
-action is not built: `enqueue`'s one-row-per-trigger collapse would fold N days into the last
-one, so a backfill has to write its rows past that rule rather than through it.
+payload. Like `{{event}}` it does not set `placed`.
+
+**A range of missed days is a backfill, and it writes past `enqueue`.** `backfillTask(taskId,
+from, to, payload, skipDone)` (`server/runner/backfill.ts`, the Run dialog's "Through") queues one
+`queued` row per day in the range that the task's *enabled cron triggers* would have fired on —
+`firingDays` in `server/scheduler/firing-days.ts` asks node-cron's own `match` in each trigger's
+zone, one candidate moment per day, since only an expression's day fields depend on the day. A
+day is one run however often the schedule fires on it, because a run stands for a day. A task
+with no enabled cron trigger is refused (`NO_SCHEDULE`) rather than given every day: that was
+decided, not left. The rows are inserted directly, not through `enqueue`, whose
+one-row-per-trigger collapse would fold the days into the last one; they name no trigger, as a
+"Run as of" does, and each `startedAt` is a millisecond after the last because that is the
+column the drain orders by — so the days run oldest first, one at a time, since the drain steps
+over a task already in flight. `skipDone` (default on) leaves out days with a run that finished
+`ok`; a failed day is still missing its work. A range ends today at the latest and covers at most
+`MAX_BACKFILL_DAYS` (366). It is a tool on `/mcp` (`backfill_task`), with `run_task`'s hints.
 
 **An agent profile is a settings row, not a second config.** A task may name one
 (`tasks.agentId`, null for the settings row, which is every task until somebody makes a profile),

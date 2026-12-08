@@ -31,6 +31,20 @@ export function isRunDate(value: string): boolean {
 }
 
 /**
+ * Every day from `from` through `to`, both included, in order — empty when `to` comes first.
+ * Both must already be {@link isRunDate} days. Counted in UTC, where a day is always 24 hours,
+ * so a daylight-saving change cannot skip or repeat one.
+ */
+export function daysThrough(from: string, to: string): string[] {
+  const days: string[] = [];
+  const end = Date.parse(`${to}T00:00:00Z`);
+  for (let at = Date.parse(`${from}T00:00:00Z`); at <= end; at += 86_400_000) {
+    days.push(new Date(at).toISOString().slice(0, 10));
+  }
+  return days;
+}
+
+/**
  * The calendar day `at` falls on in `timeZone`, or in the process's own zone when there is none —
  * the zone a cron trigger with no timezone fires in.
  */

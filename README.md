@@ -179,9 +179,14 @@ a run no webhook started, or one whose body could not be read, it renders as
 `{{run.date}}` is the day the run stands for, as `YYYY-MM-DD`, and leaves the preamble standing
 too. A cron firing is for the day it was due on in its trigger's timezone, a run started with a
 day picked in the Run dialog (the calendar button on a task, or `runDate` on `runTask`) is for
-that day, and anything else is for today. That is how a daily task that missed some days is
-caught up: run it once per missed day, each after the last has finished, and its prompt is
-asked about that day rather than about today.
+that day, and anything else is for today. That is how a task that missed some days is caught
+up, and the dialog does a range of them in one go: give "Through" as well as "Run as of" (or call
+`backfillTask`) and it queues one run for each day in the range the task's enabled cron triggers
+would have fired on — one a day however often the schedule fires, oldest first, one at a time,
+each asked about its own day. Days that already have a run that finished `ok` are left out
+unless you untick "Skip days that already ran". A range ends today at the latest and covers at
+most 366 days, and a task with no enabled cron trigger is refused: with no schedule there is no
+day it would have run on, so it is caught up a day at a time.
 
 Flows are capped at 64 executed steps and 8 levels of nesting per run, which is what stops a
 mis-parented tree from running away. Edit one on a task's page, either as cards or as YAML —
@@ -891,7 +896,7 @@ for either to reach the LAN.
 
 ## Permissions
 
-`TOOLS` above is a listing, not a lock. The seventeen tools are what a visiting agent is *told
+`TOOLS` above is a listing, not a lock. The eighteen tools are what a visiting agent is *told
 about* — the settings row, the MCP server rows and every bulk write were left out of it on
 purpose — but both endpoints are one schema in one process, so nothing about that list decided
 what an agent could *reach*. `server/graphql/permissions.ts` is that decision, written once with
@@ -939,7 +944,7 @@ every time, which an agent cannot tell from a broken server.
 
 What this does *not* buy, today: `/graphql` has no authentication, so it is the operator's door
 by definition, and anyone who can reach the port is the operator. The split earns its keep on
-`/mcp`, where it is defence in depth under a surface that already offers only seventeen tools,
+`/mcp`, where it is defence in depth under a surface that already offers only eighteen tools,
 and it is what a shared token would switch on — a `Bearer` header on `/graphql` would then be an
 agent that found the query endpoint, held to an agent's rules there as it is here.
 

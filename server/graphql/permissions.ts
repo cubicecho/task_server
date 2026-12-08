@@ -151,8 +151,9 @@ const MUTATIONS: Record<string, Rule> = {
   deleteStep: canUser(Actions.delete, "Step"),
 
   // A task being run, stopped, or given a new flow, rather than a row being edited — which is
-  // why all three are hand-written, and why all three ask after the task.
+  // why all four are hand-written, and why all four ask after the task.
   runTask: canUser(Actions.update, "Task"),
+  backfillTask: canUser(Actions.update, "Task"),
   stopTask: canUser(Actions.update, "Task"),
   setTaskSteps: canUser(Actions.update, "Task"),
 

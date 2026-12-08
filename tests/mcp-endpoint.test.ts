@@ -143,8 +143,9 @@ describe.each(BOTH_ERAS)("%s era", (_era, connect) => {
     const names = tools.map((tool) => tool.name).sort();
 
     // snake_case: the driver renames after it filters, so `include` names the GraphQL field and
-    // this names the tool. The two spellings are the same seventeen root fields.
+    // this names the tool. The two spellings are the same eighteen root fields.
     expect(names).toEqual([
+      "backfill_task",
       "create_task",
       "create_trigger",
       "delete_task",

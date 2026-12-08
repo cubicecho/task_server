@@ -1,11 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { LastPayloadDocument } from "@/__generated__/graphql/graphql";
-import { InputField, TextareaField, useAppForm } from "@/components/app-form";
+import { CheckboxField, InputField, TextareaField, useAppForm } from "@/components/app-form";
 import { DialogLayout } from "@/components/dialog-layout";
 import { Button } from "@/components/ui/button";
 import { request } from "@/lib/gql";
 import { jsonProblem, parseJson } from "@/lib/json";
-import { isRunDate } from "../../shared/run-date.ts";
+import type { RunRequest } from "@/lib/use-task-run";
+import { dayOf, daysThrough, isRunDate } from "../../shared/run-date.ts";
+
+/** The longest range the server queues in one go — `MAX_BACKFILL_DAYS` in `server/runner/backfill.ts`. */
+const MAX_RANGE_DAYS = 366;
 
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
 
@@ -22,7 +26,9 @@ const pretty = (value: unknown) => JSON.stringify(value, null, 2);
  * they are about to run it with.
  *
  * It is also where a missed day is run late: "Run as of" is the day `{{run.date}}` renders, so
- * a daily task that did not run on Tuesday can be asked to do Tuesday's work on Thursday.
+ * a daily task that did not run on Tuesday can be asked to do Tuesday's work on Thursday. With
+ * "Through" as well it is a range: one run is queued for each day in it the task's schedule
+ * would have fired on, and they run one after another.
  */
 export function RunDialog({
   taskId,
@@ -39,7 +45,7 @@ export function RunDialog({
   /** The day to start from — a replayed run's own. Left out, the box is empty, which is today. */
   runDate?: string;
   onClose: () => void;
-  onRun: (payload: unknown, runDate?: string) => void;
+  onRun: (request: RunRequest) => void;
 }) {
   const last = useQuery({
     queryKey: ["last-payload", taskId],
@@ -66,6 +72,29 @@ export function RunDialog({
       onRun={onRun}
     />
   );
+}
+
+/** What is wrong with a range from `from` through `through`, if anything. Empty `through` is one day. */
+function rangeProblem(from: string, through: string): string | undefined {
+  if (!through) {
+    return undefined;
+  }
+  if (!isRunDate(through)) {
+    return "A day, as YYYY-MM-DD.";
+  }
+  if (!from) {
+    return "Pick the first day in Run as of.";
+  }
+  if (through < from) {
+    return "The range ends before it starts.";
+  }
+  if (through > dayOf(new Date())) {
+    return "A range catches up days that have passed; end it today at the latest.";
+  }
+  if (isRunDate(from) && daysThrough(from, through).length > MAX_RANGE_DAYS) {
+    return `At most ${MAX_RANGE_DAYS} days at once.`;
+  }
+  return undefined;
 }
 
 /** What the box opens holding, and the line under it that says where that came from. */
@@ -101,13 +130,18 @@ function BodyForm({
   runDate?: string;
   description: string;
   onClose: () => void;
-  onRun: (payload: unknown, runDate?: string) => void;
+  onRun: (request: RunRequest) => void;
 }) {
   const form = useAppForm({
-    defaultValues: { body: prefill, runDate: runDate ?? "" },
+    defaultValues: { body: prefill, runDate: runDate ?? "", through: "", skipDone: true },
     onSubmit: ({ value }) => {
-      // Already known to parse — the field refuses to submit otherwise.
-      onRun(parseJson<unknown>(value.body, "The body", null), value.runDate || undefined);
+      onRun({
+        // Already known to parse — the field refuses to submit otherwise.
+        payload: parseJson<unknown>(value.body, "The body", null),
+        runDate: value.runDate || undefined,
+        through: value.through || undefined,
+        skipDone: value.skipDone,
+      });
       onClose();
     },
   });
@@ -123,7 +157,8 @@ function BodyForm({
         <>
           The prompt sees the body as <code>{"{{event}}"}</code>, exactly as a delivery to one of
           this task's webhooks would be, and the day as <code>{"{{run.date}}"}</code>. The run is a
-          hand-started one and names no trigger.
+          hand-started one and names no trigger. Give a range to catch up several missed days at
+          once.
         </>
       }
       contentSlot={
@@ -144,6 +179,25 @@ function BodyForm({
               onChange: ({ value }: { value: string }) =>
                 value && !isRunDate(value) ? "A day, as YYYY-MM-DD." : undefined,
             }}
+          />
+          <InputField
+            form={form}
+            name="through"
+            label="Through"
+            description="Optional. A later day makes this a range: one run for each day in it the task's schedule would have fired on, queued and run one after another."
+            type="date"
+            max={dayOf(new Date())}
+            validators={{
+              onChangeListenTo: ["runDate"],
+              onChange: ({ value, fieldApi }) =>
+                rangeProblem(fieldApi.form.getFieldValue("runDate"), value),
+            }}
+          />
+          <CheckboxField
+            form={form}
+            name="skipDone"
+            label="Skip days that already ran"
+            description="For a range: leave out days that already have a run that finished ok."
           />
           <TextareaField
             form={form}
