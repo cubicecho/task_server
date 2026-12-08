@@ -13,6 +13,7 @@ import { eq } from "drizzle-orm";
 import { type ElicitationNote, MAX_STEP_ELICITATIONS } from "../../shared/elicitations.ts";
 import { DEFAULT_BRANCH, MAX_DEPTH, MAX_STEPS, sameCase } from "../../shared/flow.ts";
 import type { ResourceRead } from "../../shared/resource-placeholder.ts";
+import { dayOf } from "../../shared/run-date.ts";
 import { db } from "../db/client.ts";
 import { type RunStep, runSteps, type Settings, type Step, type Task } from "../db/schema.ts";
 import { type AgentResult, runAgent } from "./agent.ts";
@@ -114,10 +115,12 @@ export function buildTree(rows: Step[]): FlowNode[] {
 const READ_BACK_MAX_TOKENS = 32;
 
 /**
- * What a prompt can ask for by hand: `{{previous}}`, `{{steps.<name>}}`, `{{event}}` and
- * `{{resource:<slug>:<uri>}}` — the last spelled as `shared/resource-placeholder.ts` reads it.
+ * What a prompt can ask for by hand: `{{previous}}`, `{{steps.<name>}}`, `{{event}}`,
+ * `{{run.date}}` and `{{resource:<slug>:<uri>}}` — the last spelled as
+ * `shared/resource-placeholder.ts` reads it.
  */
-const PLACEHOLDER = /\{\{\s*(previous|event|steps\.[^}]+?|resource:[^:}\s]+:.+?)\s*\}\}/gi;
+const PLACEHOLDER =
+  /\{\{\s*(previous|event|run\.date|steps\.[^}]+?|resource:[^:}\s]+:.+?)\s*\}\}/gi;
 
 /**
  * The webhook body as a prompt reads it.
@@ -152,8 +155,12 @@ function visibleTo(mode: Step["context"], context: ContextEntry[]): ContextEntry
  * `context` mode allows. A prompt that places them itself with `{{previous}}` or
  * `{{steps.<name>}}` gets the substitution and no preamble, since a second copy would only be
  * something for the model to reconcile. `{{event}}` is the webhook body, not step context, so
- * placing it does not suppress the preamble, and nor does a `{{resource:…}}`, for the same
- * reason.
+ * placing it does not suppress the preamble, and nor does a `{{run.date}}` or a `{{resource:…}}`,
+ * for the same reason.
+ *
+ * `runDate` is the day the run stands for (`runs.runDate`), which is not always today: a
+ * backfilled run is asked about a day that has passed, and that is the whole of why a prompt
+ * would name the date rather than leave the model to assume it. Left out is today.
  *
  * `resources` is what `readPromptResources` read for this prompt, fenced, by `resourceKey`. The
  * reads happen before this is called because they are I/O and can fail the step; one that is not
@@ -165,6 +172,7 @@ export function renderPrompt(
   context: ContextEntry[],
   payload?: unknown,
   resources?: ReadonlyMap<string, string>,
+  runDate?: string,
 ): string {
   // One pass says both whether the prompt places its own context and what that reads as —
   // `test` on a global regex would leave `lastIndex` behind for the next call to trip over.
@@ -173,6 +181,9 @@ export function renderPrompt(
     const key = token.toLowerCase();
     if (key === "event") {
       return renderPayload(payload);
+    }
+    if (key === "run.date") {
+      return runDate ?? dayOf(new Date());
     }
     if (key.startsWith("resource:")) {
       const ref = token.slice("resource:".length);
@@ -288,6 +299,8 @@ export interface FlowOptions {
   servers?: ReadonlySet<string>;
   /** The body of the webhook that started this run, for `{{event}}`. See `renderPayload`. */
   payload?: unknown;
+  /** The day the run stands for, for `{{run.date}}`. See `runs.runDate`. */
+  runDate?: string;
   /** The run's MCP hooks, fired around every step that executes. See `runner/hooks.ts`. */
   hooks?: HookSession;
   signal?: AbortSignal;
@@ -323,6 +336,7 @@ export async function runFlow({
   config,
   servers,
   payload,
+  runDate,
   hooks,
   signal,
   onEvent,
@@ -434,7 +448,7 @@ export async function runFlow({
         index,
         name: plan.name,
         kind: plan.kind,
-        prompt: renderPrompt(plan, context, payload, fetched.texts),
+        prompt: renderPrompt(plan, context, payload, fetched.texts, runDate),
         at,
       };
 

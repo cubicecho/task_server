@@ -1,5 +1,6 @@
 import { emit, errorMessage, type RunEventInput, RunEventKind } from "@cubicecho/agent-core";
 import { and, asc, eq, isNull, notInArray, sql } from "drizzle-orm";
+import { dayOf } from "../../shared/run-date.ts";
 import { db } from "../db/client.ts";
 import { type Run, runs, type Step, steps, type Task, tasks } from "../db/schema.ts";
 import { persistCapabilities } from "./capabilities.ts";
@@ -74,10 +75,16 @@ export function stopTask(taskId: string): boolean {
  * running, or hanging, is visible in the UI. A `payload` is a body handed over by the caller
  * and is treated exactly as a webhook's: stored on the run, rendered as `{{event}}`.
  * `triggerId` stays empty for those, because a run that claimed a webhook nobody posted to
- * would misread the history.
+ * would misread the history. `runDate` is the day the run stands for — see `runs.runDate` — and
+ * left out is today.
  */
-export async function runTask(taskId: string, triggerId?: string, payload?: unknown): Promise<Run> {
-  const { done } = await startTask(taskId, triggerId, payload);
+export async function runTask(
+  taskId: string,
+  triggerId?: string,
+  payload?: unknown,
+  runDate?: string,
+): Promise<Run> {
+  const { done } = await startTask(taskId, triggerId, payload, runDate);
   return await done;
 }
 
@@ -86,6 +93,9 @@ export async function runTask(taskId: string, triggerId?: string, payload?: unkn
  * and not to the next restart.
  */
 const capacity = async () => (await loadSettings()).maxConcurrentRuns;
+
+/** The day a run that was not told one stands for: today, where the server is. */
+const today = () => dayOf(new Date());
 
 /** Whether every slot is taken. A limit of zero is no ceiling, so nothing fills it. */
 const isFull = (limit: number) => limit > 0 && inFlight.size >= limit;
@@ -126,6 +136,7 @@ export async function startTask(
   taskId: string,
   triggerId?: string,
   payload?: unknown,
+  runDate?: string,
 ): Promise<{ run: Run; done: Promise<Run> }> {
   const [task] = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
   if (!task) {
@@ -142,7 +153,13 @@ export async function startTask(
     // run that kept its output and not its input could not be read back or reproduced.
     const [run] = await db
       .insert(runs)
-      .values({ taskId, triggerId: triggerId ?? null, status: "running", payload: payload ?? null })
+      .values({
+        taskId,
+        triggerId: triggerId ?? null,
+        status: "running",
+        payload: payload ?? null,
+        runDate: runDate ?? today(),
+      })
       .returning();
 
     entry.runId = run.id;
@@ -179,6 +196,7 @@ export async function fireTask(
   taskId: string,
   triggerId?: string,
   payload?: unknown,
+  runDate?: string,
 ): Promise<Fired> {
   // Read before the throw can be handled: the entry is what the skip is *about*, and the run
   // may finish and clear it at any moment after.
@@ -190,7 +208,7 @@ export async function fireTask(
   // writing a row a second.
   const blocking = inFlight.get(taskId)?.runId ?? [...inFlight.values()][0]?.runId;
   try {
-    const { run, done } = await startTask(taskId, triggerId, payload);
+    const { run, done } = await startTask(taskId, triggerId, payload, runDate);
     return { started: true, run, done };
   } catch (error) {
     if (!(error instanceof RunRefusedError)) {
@@ -200,10 +218,10 @@ export async function fireTask(
     // A full server is a wait; a task meeting itself is a collision. Only the first is worth
     // holding on to — see `enqueue`.
     if (error instanceof AtCapacityError) {
-      const run = await enqueue({ taskId, triggerId, payload, reason });
+      const run = await enqueue({ taskId, triggerId, payload, runDate, reason });
       return { started: false, queued: true, run, reason };
     }
-    const run = await recordSkip({ taskId, triggerId, payload, reason, blocking });
+    const run = await recordSkip({ taskId, triggerId, payload, runDate, reason, blocking });
     return { started: false, queued: false, run, reason };
   }
 }
@@ -214,23 +232,30 @@ export async function fireTask(
  * A firing that meets a full server waits, where a task meeting itself stays a skip. The queue
  * is the run table: a `queued` row becomes `running` in place, so the id a webhook was told is
  * the id that holds the output, the wait survives a restart, and it shows on the Runs page.
- * There is one row per waiting trigger, keeping the newest payload and counting the firings it
- * stands for in `attempts`.
+ * There is one row per waiting trigger, keeping the newest payload and day and counting the
+ * firings it stands for in `attempts`.
  */
 async function enqueue({
   taskId,
   triggerId,
   payload,
+  runDate,
   reason,
 }: {
   taskId: string;
   triggerId?: string;
   payload?: unknown;
+  runDate?: string;
   reason: string;
 }): Promise<Run> {
   const [waiting] = await db
     .update(runs)
-    .set({ attempts: sql`${runs.attempts} + 1`, payload: payload ?? null, error: reason })
+    .set({
+      attempts: sql`${runs.attempts} + 1`,
+      payload: payload ?? null,
+      runDate: runDate ?? today(),
+      error: reason,
+    })
     .where(and(eq(runs.status, "queued"), eq(runs.taskId, taskId), firedBy(triggerId)))
     .returning();
   if (waiting) {
@@ -247,6 +272,7 @@ async function enqueue({
       // run starts: by then it is not true of the row any more.
       error: reason,
       payload: payload ?? null,
+      runDate: runDate ?? today(),
     })
     .returning();
   return run;
@@ -266,12 +292,14 @@ async function recordSkip({
   taskId,
   triggerId,
   payload,
+  runDate,
   reason,
   blocking,
 }: {
   taskId: string;
   triggerId?: string;
   payload?: unknown;
+  runDate?: string;
   reason: string;
   blocking?: string;
 }): Promise<Run> {
@@ -281,6 +309,7 @@ async function recordSkip({
       .set({
         attempts: sql`${runs.attempts} + 1`,
         payload: payload ?? null,
+        runDate: runDate ?? today(),
         finishedAt: new Date(),
       })
       .where(
@@ -305,6 +334,7 @@ async function recordSkip({
       status: "skipped",
       error: reason,
       payload: payload ?? null,
+      runDate: runDate ?? today(),
       blockedBy: blocking ?? null,
       finishedAt: new Date(),
     })
@@ -474,6 +504,7 @@ async function execute({
       config,
       servers,
       payload,
+      runDate: run.runDate ?? dayOf(run.startedAt),
       hooks,
       signal: controller.signal,
       onEvent,

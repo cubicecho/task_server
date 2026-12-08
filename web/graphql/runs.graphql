@@ -13,6 +13,8 @@ query Runs($where: RunFilters, $limit: Int!) {
     status
     startedAt
     finishedAt
+    # Said on the card only when it is not the day the run started — a backfilled one.
+    runDate
     # Drawn in the card as a two-line summary, so the poll pays for these.
     output
     error

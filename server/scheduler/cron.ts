@@ -1,6 +1,7 @@
 import { errorMessage } from "@cubicecho/agent-core";
 import { eq } from "drizzle-orm";
 import { type ScheduledTask, schedule, validate } from "node-cron";
+import { dayOf } from "../../shared/run-date.ts";
 import { db } from "../db/client.ts";
 import { tasks, triggers } from "../db/schema.ts";
 import { AFTER_COMMIT_MS, fireTask } from "../runner/run.ts";
@@ -80,12 +81,16 @@ export async function sync() {
     }
     const task = schedule(
       row.cron,
-      () => {
+      (context) => {
         // Nothing is waiting on a tick, so everything it comes to has to be written down where
         // it can be found later: the run row for a run, a `queued` row for one waiting on a
         // slot, a `skipped` row for a task that was still busy, and the log for the failures
         // that leave no row at all.
-        void fireTask(row.taskId, row.id).catch((error: unknown) => {
+        //
+        // The day is the one the firing was due on, in the trigger's own zone — not the day it
+        // happens to start, which a queued firing can push past midnight.
+        const runDate = dayOf(context.date, row.timezone);
+        void fireTask(row.taskId, row.id, undefined, runDate).catch((error: unknown) => {
           console.error(`[cron] trigger ${row.id}: ${errorMessage(error)}`);
         });
       },

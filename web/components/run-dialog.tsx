@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { LastPayloadDocument } from "@/__generated__/graphql/graphql";
-import { TextareaField, useAppForm } from "@/components/app-form";
+import { InputField, TextareaField, useAppForm } from "@/components/app-form";
 import { DialogLayout } from "@/components/dialog-layout";
 import { Button } from "@/components/ui/button";
 import { request } from "@/lib/gql";
 import { jsonProblem, parseJson } from "@/lib/json";
+import { isRunDate } from "../../shared/run-date.ts";
 
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
 
@@ -19,11 +20,15 @@ const pretty = (value: unknown) => JSON.stringify(value, null, 2);
  * The body is shown rather than replayed silently, and the run it starts is a hand-started one:
  * this is a person deciding to run something, and the dialog is where they see exactly what
  * they are about to run it with.
+ *
+ * It is also where a missed day is run late: "Run as of" is the day `{{run.date}}` renders, so
+ * a daily task that did not run on Tuesday can be asked to do Tuesday's work on Thursday.
  */
 export function RunDialog({
   taskId,
   taskName,
   body,
+  runDate,
   onClose,
   onRun,
 }: {
@@ -31,8 +36,10 @@ export function RunDialog({
   taskName: string;
   /** The body to start from. Left out, the last one this task saw is fetched and offered. */
   body?: unknown;
+  /** The day to start from — a replayed run's own. Left out, the box is empty, which is today. */
+  runDate?: string;
   onClose: () => void;
-  onRun: (payload: unknown) => void;
+  onRun: (payload: unknown, runDate?: string) => void;
 }) {
   const last = useQuery({
     queryKey: ["last-payload", taskId],
@@ -53,6 +60,7 @@ export function RunDialog({
     <BodyForm
       taskName={taskName}
       prefill={prefill}
+      runDate={runDate}
       description={description}
       onClose={onClose}
       onRun={onRun}
@@ -83,21 +91,23 @@ function startingBody(body: unknown, lastRun?: { payload?: unknown }) {
 function BodyForm({
   taskName,
   prefill,
+  runDate,
   description,
   onClose,
   onRun,
 }: {
   taskName: string;
   prefill: string;
+  runDate?: string;
   description: string;
   onClose: () => void;
-  onRun: (payload: unknown) => void;
+  onRun: (payload: unknown, runDate?: string) => void;
 }) {
   const form = useAppForm({
-    defaultValues: { body: prefill },
+    defaultValues: { body: prefill, runDate: runDate ?? "" },
     onSubmit: ({ value }) => {
       // Already known to parse — the field refuses to submit otherwise.
-      onRun(parseJson<unknown>(value.body, "The body", null));
+      onRun(parseJson<unknown>(value.body, "The body", null), value.runDate || undefined);
       onClose();
     },
   });
@@ -108,11 +118,12 @@ function BodyForm({
       onOpenChange={(open) => !open && onClose()}
       hasUnsavedChanges={() => !form.state.isDefaultValue}
       size="lg"
-      title={`Run ${taskName} with a body`}
+      title={`Run ${taskName}`}
       description={
         <>
-          The prompt sees it as <code>{"{{event}}"}</code>, exactly as a delivery to one of this
-          task's webhooks would be. The run is a hand-started one and names no trigger.
+          The prompt sees the body as <code>{"{{event}}"}</code>, exactly as a delivery to one of
+          this task's webhooks would be, and the day as <code>{"{{run.date}}"}</code>. The run is a
+          hand-started one and names no trigger.
         </>
       }
       contentSlot={
@@ -123,6 +134,17 @@ function BodyForm({
             form.handleSubmit();
           }}
         >
+          <InputField
+            form={form}
+            name="runDate"
+            label="Run as of"
+            description="The day this run is for. Empty is today; pick a missed day to run it late."
+            type="date"
+            validators={{
+              onChange: ({ value }: { value: string }) =>
+                value && !isRunDate(value) ? "A day, as YYYY-MM-DD." : undefined,
+            }}
+          />
           <TextareaField
             form={form}
             name="body"

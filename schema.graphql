@@ -488,7 +488,7 @@ type Task {
   name: String!
 
   """
-  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run.
+  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run, and `{{run.date}}` the day the run stands for.
   """
   prompt: String!
 
@@ -595,6 +595,7 @@ enum RunDistinctColumn {
   startedAt
   finishedAt
   payload
+  runDate
   blockedBy
   attempts
   output
@@ -622,7 +623,7 @@ type TaskMinAggregate {
   name: String
 
   """
-  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run.
+  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run, and `{{run.date}}` the day the run stands for.
   """
   prompt: String
 
@@ -647,7 +648,7 @@ type TaskMaxAggregate {
   name: String
 
   """
-  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run.
+  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run, and `{{run.date}}` the day the run stands for.
   """
   prompt: String
 
@@ -707,7 +708,7 @@ type TaskGroupKeys {
   name: String
 
   """
-  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run.
+  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run, and `{{run.date}}` the day the run stands for.
   """
   prompt: String
 
@@ -1206,6 +1207,11 @@ type Run {
   """
   payload: JSON
 
+  """
+  The day this run stands for, which `{{run.date}}` rendered: the day a cron firing was due on in its trigger's timezone, the day asked for when started by hand, otherwise the day it started. Null on runs from before it was kept.
+  """
+  runDate: Date
+
   """`skipped` only: the run that was in the way."""
   blockedBy: String
 
@@ -1289,6 +1295,11 @@ enum RunsStatusEnum {
   """Value: skipped"""
   skipped
 }
+
+"""
+A date string, such as 2007-12-03, compliant with the `full-date` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.
+"""
+scalar Date
 
 """Columns of RunStep that a query can be made distinct on"""
 enum RunStepDistinctColumn {
@@ -1377,6 +1388,11 @@ type RunMinAggregate {
   startedAt: DateTime
   finishedAt: DateTime
 
+  """
+  The day this run stands for, which `{{run.date}}` rendered: the day a cron firing was due on in its trigger's timezone, the day asked for when started by hand, otherwise the day it started. Null on runs from before it was kept.
+  """
+  runDate: Date
+
   """`skipped` only: the run that was in the way."""
   blockedBy: String
 
@@ -1411,6 +1427,11 @@ type RunMaxAggregate {
   startedAt: DateTime
   finishedAt: DateTime
 
+  """
+  The day this run stands for, which `{{run.date}}` rendered: the day a cron firing was due on in its trigger's timezone, the day asked for when started by hand, otherwise the day it started. Null on runs from before it was kept.
+  """
+  runDate: Date
+
   """`skipped` only: the run that was in the way."""
   blockedBy: String
 
@@ -1437,6 +1458,7 @@ type RunCountNonNullAggregate {
   startedAt: Int!
   finishedAt: Int!
   payload: Int!
+  runDate: Int!
   blockedBy: Int!
   attempts: Int!
   output: Int!
@@ -1456,6 +1478,7 @@ type RunCountDistinctAggregate {
   status: Int!
   startedAt: Int!
   finishedAt: Int!
+  runDate: Int!
   blockedBy: Int!
   attempts: Int!
   output: Int!
@@ -1494,6 +1517,11 @@ type RunGroupKeys {
   status: RunsStatusEnum
   startedAt: DateTime
   finishedAt: DateTime
+
+  """
+  The day this run stands for, which `{{run.date}}` rendered: the day a cron firing was due on in its trigger's timezone, the day asked for when started by hand, otherwise the day it started. Null on runs from before it was kept.
+  """
+  runDate: Date
 
   """`skipped` only: the run that was in the way."""
   blockedBy: String
@@ -3680,7 +3708,7 @@ input CreateTaskInput {
   name: String!
 
   """
-  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run.
+  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run, and `{{run.date}}` the day the run stands for.
   """
   prompt: String!
 
@@ -3710,7 +3738,7 @@ input UpdateTaskInput {
   name: String
 
   """
-  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run.
+  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run, and `{{run.date}}` the day the run stands for.
   """
   prompt: String
 
@@ -3749,7 +3777,7 @@ input TaskFilters {
   name: StringFilter
 
   """
-  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run.
+  What the agent is asked to do, each time this task fires. `{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run, and `{{run.date}}` the day the run stands for.
   """
   prompt: StringFilter
 
@@ -4409,6 +4437,11 @@ input RunFilters {
   """
   payload: JSONFilter
 
+  """
+  The day this run stands for, which `{{run.date}}` rendered: the day a cron firing was due on in its trigger's timezone, the day asked for when started by hand, otherwise the day it started. Null on runs from before it was kept.
+  """
+  runDate: StringFilter
+
   """`skipped` only: the run that was in the way."""
   blockedBy: StringFilter
 
@@ -4516,6 +4549,7 @@ input RunOrderBy {
   startedAt: InnerOrder
   finishedAt: InnerOrder
   payload: InnerOrder
+  runDate: InnerOrder
   blockedBy: InnerOrder
   attempts: InnerOrder
   output: InnerOrder
@@ -4582,6 +4616,7 @@ input RunCountNonNullHaving {
   startedAt: AggregateNumberFilter
   finishedAt: AggregateNumberFilter
   payload: AggregateNumberFilter
+  runDate: AggregateNumberFilter
   blockedBy: AggregateNumberFilter
   attempts: AggregateNumberFilter
   output: AggregateNumberFilter
@@ -4601,6 +4636,7 @@ input RunCountDistinctHaving {
   status: AggregateNumberFilter
   startedAt: AggregateNumberFilter
   finishedAt: AggregateNumberFilter
+  runDate: AggregateNumberFilter
   blockedBy: AggregateNumberFilter
   attempts: AggregateNumberFilter
   output: AggregateNumberFilter
@@ -6156,6 +6192,7 @@ enum RunGroupByColumn {
   status
   startedAt
   finishedAt
+  runDate
   blockedBy
   attempts
   output
@@ -6625,8 +6662,10 @@ type Mutation {
   Finished is not the same as succeeded. A run that failed comes back the same way a run that worked does, and `status` is what separates them — `ok`, `error` with the reason in `error`, or `stopped` if it was called off. Only a task that could not be started at all is an error here, and the usual reason is that it is already running — or that as many runs are already going as the server allows.
   
   `payload` is a webhook body handed over by hand: it is stored on the run and rendered as `{{event}}` in the prompt, exactly as a real delivery would be. Pass the payload of an earlier run to replay it, or one you have made up to try an `{{event}}` prompt before any sender exists. The run is still a hand-started one and names no trigger.
+  
+  `runDate` is the day the run stands for, as `YYYY-MM-DD`, and is what `{{run.date}}` renders in the prompt. Left out it is today. Give a day that has passed to run a missed day's work late — one run per day, each after the last has finished.
   """
-  runTask(taskId: String!, payload: JSON): Run!
+  runTask(taskId: String!, payload: JSON, runDate: String): Run!
 
   """
   Calls off a running task. False means it was not running — a stale button, not a failure. The run is recorded as `stopped`.

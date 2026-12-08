@@ -88,7 +88,8 @@ export const COLUMN_DOCS: ColumnDocs = {
       "is the default and what every task did before profiles existed.",
     prompt:
       "What the agent is asked to do, each time this task fires. " +
-      "`{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run.",
+      "`{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run, and " +
+      "`{{run.date}}` the day the run stands for.",
     model: "Empty falls back to the default model in settings.",
     systemPrompt: "Empty falls back to the default system prompt in settings.",
     enabled: "A disabled task is never started by a trigger, and can still be run by hand.",
@@ -134,6 +135,10 @@ export const COLUMN_DOCS: ColumnDocs = {
       "The body the run was started with: a webhook's parsed JSON, or the `payload` given to " +
       "`runTask`. Null for a cron tick and for a run started with none. " +
       "It is what `{{event}}` interpolated into the prompt.",
+    runDate:
+      "The day this run stands for, which `{{run.date}}` rendered: the day a cron firing was due " +
+      "on in its trigger's timezone, the day asked for when started by hand, otherwise the day " +
+      "it started. Null on runs from before it was kept.",
     blockedBy: "`skipped` only: the run that was in the way.",
     attempts:
       "How many firings this row accounts for. One for a run; more for a skip that the same " +

@@ -28,7 +28,7 @@ export function useRunTask() {
   const toast = useToast();
   const refresh = useRefreshRuns();
   return useMutation({
-    mutationFn: (variables: { taskId: string; payload?: unknown }) =>
+    mutationFn: (variables: { taskId: string; payload?: unknown; runDate?: string }) =>
       request(RunTaskDocument, variables),
     onSuccess: ({ runTask: { status, error } }) => {
       if (status === "error") {

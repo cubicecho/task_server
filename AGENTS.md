@@ -365,6 +365,18 @@ a hand-started run, and one that named the trigger it was copied from would writ
 into the history that nobody sent. Everything downstream is unchanged, which is the point —
 there is one path a payload travels, and the argument only decides where it entered.
 
+**A run is for a day, and `{{run.date}}` says which.** `runs.runDate` is a calendar day, not a
+moment: what a backfill names is "Tuesday's run", and a cron firing is turned into the day it was
+due on in its trigger's timezone (`dayOf` in `shared/run-date.ts`, off node-cron's
+`context.date`) where it fires, so a firing that waits in the queue past midnight still reports
+the day it was for. `runTask(runDate:)` and the Run dialog's "Run as of" set it by hand and
+still name no trigger, for the reason a replayed payload does not; everything else writes
+today. It threads `fireTask` → `startTask` → `runFlow` → `renderPrompt` beside the payload, is
+kept on `queued` and `skipped` rows, and a collapsed row takes the newest day with the newest
+payload. Like `{{event}}` it does not set `placed`. Catching up a range of missed days in one
+action is not built: `enqueue`'s one-row-per-trigger collapse would fold N days into the last
+one, so a backfill has to write its rows past that rule rather than through it.
+
 **An agent profile is a settings row, not a second config.** A task may name one
 (`tasks.agentId`, null for the settings row, which is every task until somebody makes a profile),
 and `server/runner/profile.ts` lays the profile over the settings row and hands the run the

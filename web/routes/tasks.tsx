@@ -16,7 +16,7 @@ import { PageLayout } from "@/components/page-layout";
 import { RunDialog } from "@/components/run-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ListChecks, Pencil, Play, Plus, Square, Trash2 } from "@/components/ui/icons";
+import { Calendar, ListChecks, Pencil, Play, Plus, Square, Trash2 } from "@/components/ui/icons";
 import {
   Item,
   ItemActions,
@@ -169,14 +169,27 @@ export function TasksRoute() {
                               iconSlot={<Square />}
                             />
                           ) : (
-                            <Button
-                              aria-label="Run now"
-                              variant="outline"
-                              size="icon"
-                              disabled={run.isPending && run.variables?.taskId === task.id}
-                              onClick={() => press(task)}
-                              iconSlot={<Play />}
-                            />
+                            <>
+                              <Button
+                                aria-label="Run now"
+                                variant="outline"
+                                size="icon"
+                                disabled={run.isPending && run.variables?.taskId === task.id}
+                                onClick={() => press(task)}
+                                iconSlot={<Play />}
+                              />
+                              {/* Every task, webhook or not: this is how a missed day is run late,
+                                  and a cron-only task is the one that misses days. */}
+                              <Button
+                                aria-label="Run as of a day…"
+                                hint="Run as of a day…"
+                                variant="outline"
+                                size="icon"
+                                disabled={run.isPending && run.variables?.taskId === task.id}
+                                onClick={() => setAskFor(task)}
+                                iconSlot={<Calendar />}
+                              />
+                            </>
                           )}
                           <Button
                             aria-label="Edit"
@@ -250,7 +263,7 @@ export function TasksRoute() {
               taskId={askFor.id}
               taskName={askFor.name}
               onClose={() => setAskFor(null)}
-              onRun={(payload) => run.mutate({ taskId: askFor.id, payload })}
+              onRun={(payload, runDate) => run.mutate({ taskId: askFor.id, payload, runDate })}
             />
           ) : null}
         </>
