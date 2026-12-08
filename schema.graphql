@@ -6757,9 +6757,16 @@ type Mutation {
   
   `payload` is a webhook body handed over by hand: it is stored on the run and rendered as `{{event}}` in the prompt, exactly as a real delivery would be. Pass the payload of an earlier run to replay it, or one you have made up to try an `{{event}}` prompt before any sender exists. The run is still a hand-started one and names no trigger.
   
-  `runDate` is the day the run stands for, as `YYYY-MM-DD`, and is what `{{run.date}}` renders in the prompt. Left out it is today. Give a day that has passed to run a missed day's work late — one run per day, each after the last has finished.
+  `runDate` is the day the run stands for, as `YYYY-MM-DD`, and is what `{{run.date}}` renders in the prompt. Left out it is today. Give a day that has passed to run a missed day's work late — one run per day, each after the last has finished, or `backfillTask` for a range of them.
   """
   runTask(taskId: String!, payload: JSON, runDate: String): Run!
+
+  """
+  Catches up a range of days a task missed: queues one run for each day from `from` through `to` (both `YYYY-MM-DD`, at most 366 days, ending no later than today) that the task's enabled cron triggers would have fired on, each rendering its own day as `{{run.date}}`. A day is one run however often the schedule fires on it. The runs wait in the queue and run one at a time, oldest first, so this answers at once with what it queued rather than waiting for them. A task with no enabled cron trigger is refused (`NO_SCHEDULE`): use `runTask` with `runDate` for a single day instead.
+  
+  `skipDone`, on by default, leaves out days that already have a run that finished `ok`. `payload` is given to every run, as `runTask`'s is. The runs are hand-started and name no trigger.
+  """
+  backfillTask(taskId: String!, from: String!, to: String!, payload: JSON, skipDone: Boolean = true): Backfill!
 
   """
   Calls off a running task. False means it was not running — a stale button, not a failure. The run is recorded as `stopped`.
@@ -6806,6 +6813,17 @@ type Mutation {
   Writes the API key. Separate from updateSetting because the key is write-only: it is excluded from the Setting type so it can never be read back out.
   """
   setApiKey(apiKey: String!): Boolean!
+}
+
+"""What a `backfillTask` queued, and the days it left out."""
+type Backfill {
+  """The runs written to the queue, one per day, oldest first."""
+  queued: [Run!]!
+
+  """
+  Days the schedule fires on that were left out because a run for them already finished `ok`. Empty when `skipDone` is false.
+  """
+  skipped: [String!]!
 }
 
 """A step of a task's flow, with whatever hangs off it."""

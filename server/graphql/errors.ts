@@ -6,9 +6,11 @@ export type RefusalCode =
   | "BAD_EVENT"
   | "BAD_HOOKS"
   | "BAD_MCP_SERVER"
+  | "BAD_RANGE"
   | "BAD_RUN_DATE"
   | "BAD_STEPS"
   | "FORBIDDEN"
+  | "NO_SCHEDULE"
   | "NOT_FOUND"
   | "RUN_IN_FLIGHT"
   | "UNSUPPORTED";

@@ -1,5 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { RunTaskDocument, StopTaskDocument } from "@/__generated__/graphql/graphql";
+import {
+  BackfillTaskDocument,
+  RunTaskDocument,
+  StopTaskDocument,
+} from "@/__generated__/graphql/graphql";
 import { useToast } from "@/components/ui/toast";
 import { request } from "@/lib/gql";
 
@@ -41,6 +45,61 @@ export function useRunTask() {
       refresh();
     },
   });
+}
+
+/**
+ * Queues a range of missed days. Unlike `useRunTask` this settles at once, so the toast says
+ * what was queued, not how it went: the runs follow one at a time and the Runs page shows them.
+ */
+export function useBackfillTask() {
+  const toast = useToast();
+  const refresh = useRefreshRuns();
+  return useMutation({
+    mutationFn: (variables: {
+      taskId: string;
+      from: string;
+      to: string;
+      payload?: unknown;
+      skipDone: boolean;
+    }) => request(BackfillTaskDocument, variables),
+    onSuccess: ({ backfillTask: { queued, skipped } }) => {
+      const already = skipped.length ? ` (${plural(skipped.length, "day")} already ran)` : "";
+      if (queued.length === 0) {
+        toast(`Nothing to queue${already}`, "info");
+      } else {
+        toast(`Queued ${plural(queued.length, "run")}${already}`, "positive");
+      }
+      refresh();
+    },
+  });
+}
+
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/** What the run dialog asks for: one run, or with `through` a range of days. */
+export interface RunRequest {
+  payload: unknown;
+  runDate?: string;
+  /** The last day of a range; set, `runDate` is its first and the days are queued. */
+  through?: string;
+  /** Leave out the days in the range that already ran. */
+  skipDone: boolean;
+}
+
+/**
+ * Starts what the run dialog asked for: a run now, or a backfill of the days in its range.
+ * Handed the page's own `useRunTask`, so a run started from the dialog shows as pending on the
+ * same buttons a run started from them does.
+ */
+export function useStartRun(run: ReturnType<typeof useRunTask>) {
+  const backfill = useBackfillTask();
+  return (taskId: string, { payload, runDate, through, skipDone }: RunRequest) => {
+    if (through && runDate) {
+      backfill.mutate({ taskId, from: runDate, to: through, payload, skipDone });
+    } else {
+      run.mutate({ taskId, payload, runDate });
+    }
+  };
 }
 
 /** Stops a task's run. A run is stopped through its task: the runner keys what is in flight by task. */

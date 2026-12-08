@@ -28,6 +28,7 @@ import {
   triggers,
 } from "../db/schema.ts";
 import * as lan from "../discovery/lan.ts";
+import { BackfillRefusedError, backfillTask, MAX_BACKFILL_DAYS } from "../runner/backfill.ts";
 import { hookProblems, runsDeleted } from "../runner/hooks.ts";
 import { listAgentModels, listModels, loadSettings } from "../runner/llm.ts";
 import { mcp, probe } from "../runner/mcp.ts";
@@ -791,7 +792,8 @@ const baseSchema = new GraphQLSchema({
           "and names no trigger.\n\n" +
           "`runDate` is the day the run stands for, as `YYYY-MM-DD`, and is what `{{run.date}}` " +
           "renders in the prompt. Left out it is today. Give a day that has passed to run a " +
-          "missed day's work late — one run per day, each after the last has finished.",
+          "missed day's work late — one run per day, each after the last has finished, or " +
+          "`backfillTask` for a range of them.",
         args: {
           taskId: { type: new GraphQLNonNull(GraphQLString) },
           payload: { type: GraphQLJSON },
@@ -813,6 +815,70 @@ const baseSchema = new GraphQLSchema({
             args.payload ?? undefined,
             args.runDate || undefined,
           );
+        },
+      },
+      backfillTask: {
+        type: new GraphQLNonNull(
+          new GraphQLObjectType({
+            name: "Backfill",
+            description: "What a `backfillTask` queued, and the days it left out.",
+            fields: {
+              queued: {
+                type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(generatedType("Run")))),
+                description: "The runs written to the queue, one per day, oldest first.",
+              },
+              skipped: {
+                type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(GraphQLString))),
+                description:
+                  "Days the schedule fires on that were left out because a run for them " +
+                  "already finished `ok`. Empty when `skipDone` is false.",
+              },
+            },
+          }),
+        ),
+        description:
+          "Catches up a range of days a task missed: queues one run for each day from `from` " +
+          "through `to` (both `YYYY-MM-DD`, at most " +
+          `${MAX_BACKFILL_DAYS} days, ending no later than today) that the task's enabled ` +
+          "cron triggers would have fired on, each rendering its own day as `{{run.date}}`. " +
+          "A day is one run however often the schedule fires on it. The runs wait in the " +
+          "queue and run one at a time, oldest first, so this answers at once with what it " +
+          "queued rather than waiting for them. A task with no enabled cron trigger is " +
+          "refused (`NO_SCHEDULE`): use `runTask` with `runDate` for a single day instead.\n\n" +
+          "`skipDone`, on by default, leaves out days that already have a run that finished " +
+          "`ok`. `payload` is given to every run, as `runTask`'s is. The runs are " +
+          "hand-started and name no trigger.",
+        args: {
+          taskId: { type: new GraphQLNonNull(GraphQLString) },
+          from: { type: new GraphQLNonNull(GraphQLString) },
+          to: { type: new GraphQLNonNull(GraphQLString) },
+          payload: { type: GraphQLJSON },
+          skipDone: { type: GraphQLBoolean, defaultValue: true },
+        },
+        resolve: async (
+          _source,
+          args: {
+            taskId: string;
+            from: string;
+            to: string;
+            payload?: unknown;
+            skipDone?: boolean | null;
+          },
+        ) => {
+          try {
+            return await backfillTask({
+              taskId: args.taskId,
+              from: args.from,
+              to: args.to,
+              payload: args.payload ?? undefined,
+              skipDone: args.skipDone ?? true,
+            });
+          } catch (error) {
+            if (error instanceof BackfillRefusedError) {
+              throw refusal(error.code, error.message);
+            }
+            throw error;
+          }
         },
       },
       stopTask: {

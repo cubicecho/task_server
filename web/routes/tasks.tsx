@@ -31,7 +31,7 @@ import { useToast } from "@/components/ui/toast";
 import { formatDateTime } from "@/lib/format";
 import { request } from "@/lib/gql";
 import { RUN_STATUSES } from "@/lib/run-status";
-import { useRunTask, useStopTask } from "@/lib/use-task-run";
+import { useRunTask, useStartRun, useStopTask } from "@/lib/use-task-run";
 
 export function TasksRoute() {
   const toast = useToast();
@@ -75,6 +75,7 @@ export function TasksRoute() {
   const [askFor, setAskFor] = useState<TaskFieldsFragment | null>(null);
 
   const run = useRunTask();
+  const startRun = useStartRun(run);
 
   // The scheduler is the authority on when a trigger next fires; the trigger row only holds
   // the expression it was built from.
@@ -259,7 +260,7 @@ export function TasksRoute() {
               taskId={askFor.id}
               taskName={askFor.name}
               onClose={() => setAskFor(null)}
-              onRun={(payload, runDate) => run.mutate({ taskId: askFor.id, payload, runDate })}
+              onRun={(request) => startRun(askFor.id, request)}
             />
           ) : null}
         </>

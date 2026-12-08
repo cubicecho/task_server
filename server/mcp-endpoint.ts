@@ -46,6 +46,7 @@ export const TOOLS = [
   "Mutation.updateTrigger",
   "Mutation.deleteTrigger",
   "Mutation.runTask",
+  "Mutation.backfillTask",
   "Mutation.stopTask",
 ];
 
@@ -190,19 +191,22 @@ function useToolNames(description: string): string {
 }
 
 /**
- * The two mutations a naming convention cannot classify, and what they actually do.
+ * The three mutations a naming convention cannot classify, and what they actually do.
  *
  * `mutationHints: "byName"` reads the conventional prefixes off the GraphQL field name, which
- * settles seven of the nine: the creates destroy nothing, the deletes do and land the same way
+ * settles seven of the ten: the creates destroy nothing, the deletes do and land the same way
  * twice, and the updates and `set_task_steps` rewrite what they touch. A client that gates on
  * `destructiveHint` — asking the operator before it proceeds — should be spending that
  * interruption on the delete, and it cannot if adding a task looks the same as dropping one.
  *
- * `runTask` and `stopTask` are named after neither prefix, so they arrive under the conservative
- * default of destructive and not idempotent. Only one of them earns it.
+ * `runTask`, `backfillTask` and `stopTask` are named after no prefix, so they arrive under the
+ * conservative default of destructive and not idempotent. Only one of them earns it.
  *
  * `run_task` destroys nothing: it adds a run and waits for it. It is not idempotent, though —
  * running a task twice runs it twice — so the default is overridden in one direction only.
+ *
+ * `backfill_task` is the same: it only adds queued runs, and a second call queues the days still
+ * waiting a second time.
  *
  * `stop_task` keeps the destructive mark. Aborting a run discards it: the run is finished as
  * `stopped` with no output, so whatever it had done by then is gone and cannot be resumed, which
@@ -211,6 +215,7 @@ function useToolNames(description: string): string {
  */
 const WRITE_HINTS: Record<string, { destructiveHint?: boolean; idempotentHint?: boolean }> = {
   run_task: { destructiveHint: false },
+  backfill_task: { destructiveHint: false },
   stop_task: { idempotentHint: true },
 };
 

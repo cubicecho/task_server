@@ -123,6 +123,24 @@ mutation RunTask($taskId: String!, $payload: JSON, $runDate: String) {
   }
 }
 
+# A range of missed days, from "Run as of" through "Through": one queued run per day the task's
+# cron triggers would have fired on. Answers at once with what it queued; the runs follow.
+mutation BackfillTask(
+  $taskId: String!
+  $from: String!
+  $to: String!
+  $payload: JSON
+  $skipDone: Boolean
+) {
+  backfillTask(taskId: $taskId, from: $from, to: $to, payload: $payload, skipDone: $skipDone) {
+    queued {
+      id
+      runDate
+    }
+    skipped
+  }
+}
+
 # What to put in the body box before anyone types in it: the last body this task actually saw.
 # Read when the box opens rather than with the task list — one payload is wanted at a time, and
 # the list is polled.
