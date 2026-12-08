@@ -4,6 +4,7 @@ import { defineRelations } from "drizzle-orm";
 import {
   type AnyPgColumn,
   boolean,
+  date,
   index,
   integer,
   jsonb,
@@ -228,6 +229,14 @@ export const runs = pgTable(
      * not parse as JSON is a delivery with no payload, not a failed one.
      */
     payload: jsonb().$type<unknown>(),
+    /**
+     * The day this run stands for, which is what `{{run.date}}` renders. A cron firing writes the
+     * day it was due on in its trigger's timezone, so a firing that waited in the queue past
+     * midnight still reports the day it was for; a hand-started run writes the day it was asked
+     * for, which is how a missed day is backfilled. Anything else writes today. Null only on rows
+     * from before the column existed.
+     */
+    runDate: date({ mode: "string" }),
     /**
      * A skip is a fact about a pair — this trigger fired while that run was going — so it is
      * recorded against the run it collided with, and a second delivery into the same collision

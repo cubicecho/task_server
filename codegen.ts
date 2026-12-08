@@ -5,7 +5,13 @@ import type { CodegenConfig } from "@graphql-codegen/cli";
  * Drizzle tables and prints it — so codegen always reads the same schema the server serves.
  * `npm run codegen` runs both in order.
  */
-const scalars = { DateTime: "string", JSON: "unknown", UUID: "string", BigInt: "string" };
+const scalars = {
+  Date: "string",
+  DateTime: "string",
+  JSON: "unknown",
+  UUID: "string",
+  BigInt: "string",
+};
 
 const config: CodegenConfig = {
   schema: "./schema.graphql",

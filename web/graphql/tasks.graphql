@@ -115,8 +115,8 @@ mutation StopTask($taskId: String!) {
 
 # `payload` is a webhook body handed over by hand — a replay of one that failed, or a made-up
 # one to try an `{{event}}` prompt. Left out, the run has none, which is every other run.
-mutation RunTask($taskId: String!, $payload: JSON) {
-  runTask(taskId: $taskId, payload: $payload) {
+mutation RunTask($taskId: String!, $payload: JSON, $runDate: String) {
+  runTask(taskId: $taskId, payload: $payload, runDate: $runDate) {
     id
     status
     error

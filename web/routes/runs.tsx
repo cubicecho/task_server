@@ -51,6 +51,7 @@ import { useRefreshRuns, useRunTask, useStopTask } from "@/lib/use-task-run";
 import { cn } from "@/lib/utils";
 import { describeElicitation, type ElicitationNote } from "../../shared/elicitations.ts";
 import type { ResourceRead } from "../../shared/resource-placeholder.ts";
+import { dayOf } from "../../shared/run-date.ts";
 import { isFailure, type ServerLogNote } from "../../shared/server-logs.ts";
 
 type Run = RunsQuery["runs"][number];
@@ -723,6 +724,9 @@ export function RunsRoute() {
                               {skipped || queued
                                 ? ""
                                 : ` · ${duration(run.startedAt, run.finishedAt)}`}
+                              {run.runDate && run.runDate !== dayOf(new Date(run.startedAt))
+                                ? ` · for ${run.runDate}`
+                                : ""}
                               {run.totalTokens ? ` · ${run.totalTokens} tokens` : ""}
                               {/* Only worth saying when the row stands for more than the one firing. */}
                               {run.attempts > 1 ? ` · ${run.attempts}×` : ""}
@@ -815,8 +819,11 @@ export function RunsRoute() {
               taskId={replay.run.taskId}
               taskName={replay.run.task.name}
               body={replay.payload}
+              runDate={replay.run.runDate ?? undefined}
               onClose={() => setReplay(null)}
-              onRun={(payload) => start.mutate({ taskId: replay.run.taskId, payload })}
+              onRun={(payload, runDate) =>
+                start.mutate({ taskId: replay.run.taskId, payload, runDate })
+              }
             />
           ) : null}
         </>

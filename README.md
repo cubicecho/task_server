@@ -176,6 +176,13 @@ a run no webhook started, or one whose body could not be read, it renders as
 `{{resource:<server slug>:<uri>}}` is the fourth, and is read fresh as each step starts — see
 **MCP resources**. Like `{{event}}`, it leaves the preamble standing.
 
+`{{run.date}}` is the day the run stands for, as `YYYY-MM-DD`, and leaves the preamble standing
+too. A cron firing is for the day it was due on in its trigger's timezone, a run started with a
+day picked in the Run dialog (the calendar button on a task, or `runDate` on `runTask`) is for
+that day, and anything else is for today. That is how a daily task that missed some days is
+caught up: run it once per missed day, each after the last has finished, and its prompt is
+asked about that day rather than about today.
+
 Flows are capped at 64 executed steps and 8 levels of nesting per run, which is what stops a
 mis-parented tree from running away. Edit one on a task's page, either as cards or as YAML —
 the two are the same tree, and the text tab keeps step ids, so a round trip through it leaves

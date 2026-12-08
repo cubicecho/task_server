@@ -15,6 +15,7 @@ import {
   GraphQLString,
 } from "graphql";
 import { GraphQLJSON } from "graphql-scalars";
+import { isRunDate } from "../../shared/run-date.ts";
 import { db } from "../db/client.ts";
 import {
   agents,
@@ -787,13 +788,32 @@ const baseSchema = new GraphQLSchema({
           "rendered as `{{event}}` in the prompt, exactly as a real delivery would be. Pass " +
           "the payload of an earlier run to replay it, or one you have made up to try an " +
           "`{{event}}` prompt before any sender exists. The run is still a hand-started one " +
-          "and names no trigger.",
+          "and names no trigger.\n\n" +
+          "`runDate` is the day the run stands for, as `YYYY-MM-DD`, and is what `{{run.date}}` " +
+          "renders in the prompt. Left out it is today. Give a day that has passed to run a " +
+          "missed day's work late — one run per day, each after the last has finished.",
         args: {
           taskId: { type: new GraphQLNonNull(GraphQLString) },
           payload: { type: GraphQLJSON },
+          runDate: { type: GraphQLString },
         },
-        resolve: (_source, args: { taskId: string; payload?: unknown }) =>
-          runTask(args.taskId, undefined, args.payload ?? undefined),
+        resolve: (
+          _source,
+          args: { taskId: string; payload?: unknown; runDate?: string | null },
+        ) => {
+          if (args.runDate && !isRunDate(args.runDate)) {
+            throw refusal(
+              "BAD_RUN_DATE",
+              `"${args.runDate}" is not a day — \`runDate\` is spelled YYYY-MM-DD.`,
+            );
+          }
+          return runTask(
+            args.taskId,
+            undefined,
+            args.payload ?? undefined,
+            args.runDate || undefined,
+          );
+        },
       },
       stopTask: {
         type: new GraphQLNonNull(GraphQLBoolean),

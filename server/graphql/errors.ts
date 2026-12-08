@@ -6,6 +6,7 @@ export type RefusalCode =
   | "BAD_EVENT"
   | "BAD_HOOKS"
   | "BAD_MCP_SERVER"
+  | "BAD_RUN_DATE"
   | "BAD_STEPS"
   | "FORBIDDEN"
   | "NOT_FOUND"
