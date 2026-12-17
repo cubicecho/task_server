@@ -27,6 +27,9 @@ import { relations } from "./schema.ts";
 const server = /^postgres(ql)?:\/\//.test(DATABASE_URL);
 
 const pool = server ? new pg.Pool({ connectionString: DATABASE_URL }) : null;
+// The pool has already let go of a connection that drops while idle, and opens another for the
+// next query. Without a listener, node ends the process.
+pool?.on("error", (error) => console.warn(`[db] an idle connection dropped: ${error.message}`));
 
 // Anything that is not a `postgres://` URL is where PGlite keeps its data: a directory, or one
 // of its own schemes — `memory://` for a database that lives and dies with the process, which

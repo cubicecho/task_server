@@ -29,6 +29,7 @@ FROM typecheck AS builder
 RUN npx vite build
 
 FROM node:26-slim AS runtime-headless
+LABEL org.opencontainers.image.source=https://github.com/cubicecho/task_server
 
 WORKDIR /app
 
