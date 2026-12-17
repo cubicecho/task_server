@@ -50,9 +50,9 @@ COPY shared shared
 # The generated migrations, which the server applies on boot. Without them a fresh
 # container comes up against an empty database and every query fails.
 COPY drizzle drizzle
-# The SDL, for a client that would rather read the schema than introspect it. Taken from the
-# typecheck stage rather than the source tree because BuildKit runs only the stages a target
-# reaches: without a `--from` here, a headless build would skip the typecheck altogether.
+# The SDL, for a client that would rather read the schema than introspect it. BuildKit runs
+# only the stages a target reaches, so this `--from=typecheck` is what makes a headless build
+# typecheck.
 COPY --from=typecheck /app/schema.graphql schema.graphql
 
 # The embedded postgres, and anything else the server writes, lives on the

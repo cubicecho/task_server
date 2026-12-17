@@ -16,7 +16,6 @@ export const DATABASE_URL = process.env.DATABASE_URL ?? "";
 
 /**
  * The other origins a browser may call `/graphql` from, such as a symphony dashboard. Empty — the
- * default — is none. Each one listed gets the operator's whole API, so list only pages you trust
- * as you trust yourself. See `cors.ts`.
+ * default — is none. Each one listed gets the operator's whole API. See `cors.ts`.
  */
 export const CORS_ORIGINS = parseOrigins(process.env.CORS_ORIGINS);

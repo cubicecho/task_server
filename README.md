@@ -1004,9 +1004,9 @@ and the image carries `schema.graphql` for a client that would rather read the S
 docker build --target runtime-headless -t task-server:headless .
 ```
 
-It typechecks like the full image and never runs vite. Its production install is the full
-image's: the web app's libraries are dev dependencies that vite bundles, so neither image
-installs them, and the difference in size is the bundle itself.
+It typechecks like the full image and never runs vite. Both images get the same production
+install, which includes `react` and `@radix-ui/react-slot` (listed under `dependencies`), so the
+difference in size is the bundle itself.
 
 ### Releases
 
