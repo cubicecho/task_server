@@ -630,6 +630,16 @@ express: `models`, `mcpStatus`, `schedule`, `runEvents`, `agentSpec`, `agentSpec
 
 One schema, two doors, and one set of rules over both — see **Permissions**.
 
+`/graphql` sends no CORS headers unless `CORS_ORIGINS` names an origin, so out of the box only
+the web app it serves, on its own origin, can call it from a browser. `CORS_ORIGINS` is a
+comma-separated list (`https://symphony.example,https://other.example`) of the pages that may
+call it as well, such as a dashboard served from somewhere else. A listed origin is answered
+without credentials, and an unlisted one gets no CORS headers at all. There is no login here,
+so the door is the identity: a page on a listed origin is the operator, with every query and
+mutation the operator has. List only pages you trust as you trust yourself. `*` lets every
+origin in, which is what the default is closed to prevent; do not use it.
+`/mcp` and `/webhooks` send no CORS headers either way.
+
 Writes go through `onWrite` hooks that rebuild the cron schedule and reconcile the MCP pool, so
 editing a trigger in the UI takes effect immediately.
 
@@ -972,7 +982,8 @@ docker compose -f docker-compose.pg.yml up --build
 Nothing in the image changes between the two — see **Postgres** below.
 
 Set `TZ` in a `.env` beside the compose file if cron triggers should fire on your clock rather
-than UTC. `OPENAI_API_KEY` is optional and only a fallback: the key the settings screen saves
+than UTC. `CORS_ORIGINS` names the other origins whose pages may call `/graphql` — see
+**GraphQL** for what listing one grants. `OPENAI_API_KEY` is optional and only a fallback: the key the settings screen saves
 lives in the database and wins.
 
 The image builds the client with the dev dependencies and then throws them away, and the

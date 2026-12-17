@@ -49,6 +49,9 @@ services:
       # Optional: the settings row holds the API key the UI saves, and this is only the
       # fallback for a server that has never been configured.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Other origins whose pages may call /graphql from a browser, comma-separated (e.g. a
+      # symphony dashboard). Empty is none. A listed page gets the operator's whole API.
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
     healthcheck:
       test:
         - CMD

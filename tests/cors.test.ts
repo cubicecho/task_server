@@ -16,10 +16,15 @@ beforeAll(async () => {
 });
 
 const UNLISTED = "https://evil.example";
+const SYMPHONY = "https://symphony.example";
+const OTHER = "https://other.example";
 
-/** @returns `/graphql` as `server/index.ts` builds it, with CORS from `graphqlCors()`. */
-function door() {
-  return createYoga({ schema, graphqlEndpoint: "/graphql", cors: cors.graphqlCors() });
+/**
+ * @param origins - What `CORS_ORIGINS` would hold.
+ * @returns `/graphql` as `server/index.ts` builds it, with CORS from `graphqlCors`.
+ */
+function door(origins: string[] = []) {
+  return createYoga({ schema, graphqlEndpoint: "/graphql", cors: cors.graphqlCors(origins) });
 }
 
 /** @returns A browser's preflight for a JSON POST to `/graphql` from `origin`. */
@@ -53,4 +58,45 @@ test("a POST from another origin carries no CORS headers", async () => {
   const response = await door().fetch(post(UNLISTED));
   expect(response.status).toBe(200);
   expect(response.headers.get("access-control-allow-origin")).toBeNull();
+});
+
+test("a listed origin is allowed on the preflight and the POST, without credentials", async () => {
+  const yoga = door([SYMPHONY]);
+  const allowed = await yoga.fetch(preflight(SYMPHONY));
+  expect(allowed.headers.get("access-control-allow-origin")).toBe(SYMPHONY);
+  expect(allowed.headers.get("access-control-allow-methods")).toContain("POST");
+  expect(allowed.headers.get("access-control-allow-credentials")).toBeNull();
+
+  const answered = await yoga.fetch(post(SYMPHONY));
+  expect(answered.status).toBe(200);
+  expect(answered.headers.get("access-control-allow-origin")).toBe(SYMPHONY);
+});
+
+test("an unlisted origin gets no CORS headers, with one origin listed or several", async () => {
+  for (const origins of [[SYMPHONY], [SYMPHONY, OTHER]]) {
+    const yoga = door(origins);
+    for (const request of [preflight(UNLISTED), post(UNLISTED)]) {
+      const response = await yoga.fetch(request);
+      expect(response.headers.get("access-control-allow-origin")).toBeNull();
+    }
+  }
+});
+
+test("each of several listed origins is answered with its own origin", async () => {
+  const yoga = door([SYMPHONY, OTHER]);
+  for (const origin of [SYMPHONY, OTHER]) {
+    const response = await yoga.fetch(post(origin));
+    expect(response.headers.get("access-control-allow-origin")).toBe(origin);
+  }
+});
+
+test("a * entry lets every origin in", async () => {
+  const response = await door(["*"]).fetch(post(UNLISTED));
+  expect(response.headers.get("access-control-allow-origin")).toBe(UNLISTED);
+});
+
+test("CORS_ORIGINS is comma-separated, trimmed, without trailing slashes or empty entries", () => {
+  expect(cors.parseOrigins(undefined)).toEqual([]);
+  expect(cors.parseOrigins("   ")).toEqual([]);
+  expect(cors.parseOrigins(` ${SYMPHONY}/ ,, ${OTHER} ,`)).toEqual([SYMPHONY, OTHER]);
 });

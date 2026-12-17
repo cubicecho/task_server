@@ -11,7 +11,7 @@ import * as lan from "./discovery/lan.ts";
 import type { GraphContext } from "./graphql/permissions.ts";
 import { schema } from "./graphql/schema.ts";
 import { mcpHandler, mountMcp } from "./mcp-endpoint.ts";
-import { PORT, ROOT } from "./paths.ts";
+import { CORS_ORIGINS, PORT, ROOT } from "./paths.ts";
 import { persistCapabilities, restoreCapabilities } from "./runner/capabilities.ts";
 import { mcp } from "./runner/mcp.ts";
 import { drainQueue } from "./runner/run.ts";
@@ -47,7 +47,7 @@ const yoga = createYoga({
   schema,
   graphqlEndpoint: "/graphql",
   context: { caller: "operator" } satisfies GraphContext,
-  cors: graphqlCors(),
+  cors: graphqlCors(CORS_ORIGINS),
 });
 app.use(yoga.graphqlEndpoint, yoga);
 
