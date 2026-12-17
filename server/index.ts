@@ -4,6 +4,7 @@ import path from "node:path";
 import express from "express";
 import { createYoga } from "graphql-yoga";
 import { mountClientApp } from "./client-app.ts";
+import { graphqlCors } from "./cors.ts";
 import { ensureSchema } from "./db/migrate.ts";
 import { mountDiscovery } from "./discovery/endpoints.ts";
 import * as lan from "./discovery/lan.ts";
@@ -46,6 +47,7 @@ const yoga = createYoga({
   schema,
   graphqlEndpoint: "/graphql",
   context: { caller: "operator" } satisfies GraphContext,
+  cors: graphqlCors(),
 });
 app.use(yoga.graphqlEndpoint, yoga);
 
