@@ -1,10 +1,14 @@
 # syntax=docker/dockerfile:1
 
-# ─── Stage 1: build the client bundle ────────────────────────────────────────
+# Two images from one file. `runtime`, the last stage and so the default target, is the server
+# with the dashboard. `runtime-headless` is the same server without it: `/graphql`, `/mcp` and the
+# webhooks, and a 404 for every other path, because `server/index.ts` mounts the client only when
+# `dist/` exists. Build it with `docker build --target runtime-headless .`.
+
 # Debian slim rather than alpine: the build runs vite and tsc, and musl has a
 # habit of surprising one dependency in ten. The image is bigger; the build is
 # boring, which is worth more.
-FROM node:26-slim AS builder
+FROM node:26-slim AS deps
 
 WORKDIR /app
 
@@ -14,12 +18,17 @@ RUN npm ci
 
 COPY . .
 
-# `build` is typecheck + vite build. It writes dist/, which the server hands to
-# anything that isn't /graphql or /mcp.
-RUN npm run build
+# Both images are typechecked; only the full one is bundled. `typecheck` runs codegen first,
+# which writes the typed documents vite needs too, so the bundle below builds on this stage
+# rather than repeating it. Together the two are `npm run build`.
+FROM deps AS typecheck
+RUN npm run typecheck
 
-# ─── Stage 2: runtime ────────────────────────────────────────────────────────
-FROM node:26-slim
+# dist/, which the server hands to anything that isn't /graphql, /mcp or a webhook.
+FROM typecheck AS builder
+RUN npx vite build
+
+FROM node:26-slim AS runtime-headless
 
 WORKDIR /app
 
@@ -41,7 +50,10 @@ COPY shared shared
 # The generated migrations, which the server applies on boot. Without them a fresh
 # container comes up against an empty database and every query fails.
 COPY drizzle drizzle
-COPY --from=builder /app/dist dist
+# The SDL, for a client that would rather read the schema than introspect it. Taken from the
+# typecheck stage rather than the source tree because BuildKit runs only the stages a target
+# reaches: without a `--from` here, a headless build would skip the typecheck altogether.
+COPY --from=typecheck /app/schema.graphql schema.graphql
 
 # The embedded postgres, and anything else the server writes, lives on the
 # volume rather than in the image's writable layer, which a `docker run` throws
@@ -59,3 +71,8 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8787)+'/graphql',{method:'POST',headers:{'content-type':'application/json'},body:'{\"query\":\"{tasks{id}}\"}'}).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
 
 CMD ["node", "server/index.ts"]
+
+# The server with the dashboard: the headless image plus the bundle. Last, so a plain
+# `docker build .` still builds this one.
+FROM runtime-headless AS runtime
+COPY --from=builder /app/dist dist
