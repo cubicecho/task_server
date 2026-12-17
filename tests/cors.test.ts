@@ -24,10 +24,13 @@ const OTHER = "https://other.example";
  * @returns `/graphql` as `server/index.ts` builds it, with CORS from `graphqlCors`.
  */
 function door(origins: string[] = []) {
-  return createYoga({ schema, graphqlEndpoint: "/graphql", cors: cors.graphqlCors(origins) });
+  return createYoga({ schema, graphqlEndpoint: "/graphql", ...cors.graphqlCors(origins) });
 }
 
-/** @returns A browser's preflight for a JSON POST to `/graphql` from `origin`. */
+/**
+ * @param origin - The page's origin.
+ * @returns A browser's preflight for a JSON POST to `/graphql` from `origin`.
+ */
 function preflight(origin: string): Request {
   return new Request("http://localhost/graphql", {
     method: "OPTIONS",
@@ -39,7 +42,10 @@ function preflight(origin: string): Request {
   });
 }
 
-/** @returns A JSON POST of a small query to `/graphql` from `origin`. */
+/**
+ * @param origin - The page's origin.
+ * @returns A JSON POST of a small query to `/graphql` from `origin`.
+ */
 function post(origin: string): Request {
   return new Request("http://localhost/graphql", {
     method: "POST",
@@ -87,6 +93,16 @@ test("each of several listed origins is answered with its own origin", async () 
   for (const origin of [SYMPHONY, OTHER]) {
     const response = await yoga.fetch(post(origin));
     expect(response.headers.get("access-control-allow-origin")).toBe(origin);
+  }
+});
+
+test("with origins listed, every response varies on Origin, allowed or not", async () => {
+  const yoga = door([SYMPHONY]);
+  for (const origin of [SYMPHONY, UNLISTED]) {
+    for (const request of [preflight(origin), post(origin)]) {
+      const vary = (await yoga.fetch(request)).headers.get("vary") ?? "";
+      expect(vary.split(",").map((name) => name.trim())).toContain("Origin");
+    }
   }
 });
 

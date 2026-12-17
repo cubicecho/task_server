@@ -47,7 +47,7 @@ const yoga = createYoga({
   schema,
   graphqlEndpoint: "/graphql",
   context: { caller: "operator" } satisfies GraphContext,
-  cors: graphqlCors(CORS_ORIGINS),
+  ...graphqlCors(CORS_ORIGINS),
 });
 app.use(yoga.graphqlEndpoint, yoga);
 
