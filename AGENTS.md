@@ -1024,10 +1024,13 @@ screenshot settles.
 ## CI / release
 
 - `.github/workflows/ci.yml` — biome, typecheck, vitest, build; plus a job that builds the
-  Docker image, boots it, and waits for it to answer a GraphQL query
+  Docker image, boots it, and waits for it to answer a GraphQL query, and one that does the
+  same for the headless image (`--target runtime-headless`) and checks its 404s, introspection
+  and CORS
 - `.github/workflows/release.yml` — after CI passes on `main`, semantic-release cuts the
   release and one build pushes `latest` and the version to `ghcr.io/<owner>/<repo>` and
-  `<user>/task-server` on Docker Hub. GHCR uses the built-in `GITHUB_TOKEN` and needs no
+  `<user>/task-server` on Docker Hub; a second, after it, pushes the headless image to the
+  same places as `latest-headless` and `<version>-headless`. GHCR uses the built-in `GITHUB_TOKEN` and needs no
   setup. Docker Hub is optional: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` come from the
   organisation's shared secrets, and when they are absent those tags and the login are
   skipped rather than failing the release. Note that an organisation secret on the free

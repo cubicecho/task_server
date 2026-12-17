@@ -983,19 +983,39 @@ Nothing in the image changes between the two — see **Postgres** below.
 
 Set `TZ` in a `.env` beside the compose file if cron triggers should fire on your clock rather
 than UTC. `CORS_ORIGINS` names the other origins whose pages may call `/graphql` — see
-**GraphQL** for what listing one grants. `OPENAI_API_KEY` is optional and only a fallback: the key the settings screen saves
-lives in the database and wins.
+**GraphQL** for what listing one grants. `OPENAI_API_KEY` is optional and only a fallback: the
+key the settings screen saves lives in the database and wins.
 
 The image builds the client with the dev dependencies and then throws them away, and the
 runtime stage has no `tsx` in it — Node runs the server's TypeScript by stripping the types.
 That is the one thing about the image that could break on a source change, so CI builds it,
 boots it, and asks it a question on every pull request.
 
-Releases are cut from the commit log by semantic-release and push four tags — `latest` and the
-version, to both `ghcr.io/<owner>/<repo>` and Docker Hub. GHCR authenticates with the built-in
-`GITHUB_TOKEN`, so it is never a setup step. Docker Hub is the optional half: it authenticates
+### Without the dashboard
+
+The `-headless` image is the same server with no web app in it: `/graphql`, `/mcp` and the
+webhooks, and a plain 404 for every other path. It is for a server driven from somewhere else —
+an agent on `/mcp`, or a dashboard on another origin, which `CORS_ORIGINS` lets call `/graphql`
+(see **GraphQL** for what that grants). There is no login to lose with the web app, since there
+never was one; whoever reaches `/graphql` is the operator. Introspection is on in production,
+and the image carries `schema.graphql` for a client that would rather read the SDL.
+
+```sh
+docker build --target runtime-headless -t task-server:headless .
+```
+
+It typechecks like the full image and never runs vite. Its production install is the full
+image's: the web app's libraries are dev dependencies that vite bundles, so neither image
+installs them, and the difference in size is the bundle itself.
+
+### Releases
+
+Releases are cut from the commit log by semantic-release and push eight tags — `latest` and the
+version, to both `ghcr.io/<owner>/<repo>` and Docker Hub, and each again with `-headless` on
+the end for the image above. GHCR authenticates with the built-in `GITHUB_TOKEN`, so it is
+never a setup step. Docker Hub is the optional half: it authenticates
 with `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`, which the organisation shares with this repo,
-and when they are missing the workflow drops those two tags and publishes to GHCR alone rather
+and when they are missing the workflow drops those four tags and publishes to GHCR alone rather
 than failing. Worth knowing, because it is not obvious: an organisation secret on the free plan
 is readable from public repositories only, so a private repo sees them as empty.
 Only `feat:`/`fix:` commits produce a version, so the Release workflow also takes a manual run
