@@ -37,6 +37,7 @@ export interface StepInput {
   cases?: string[] | null;
   model?: string | null;
   systemPrompt?: string | null;
+  replaceSystemPrompt?: boolean | null;
   context?: string | null;
   enabled?: boolean | null;
   branches?: StepBranchInput[] | null;
@@ -115,6 +116,7 @@ export function flattenSteps(taskId: string, input: StepInput[]): NewStep[] {
         cases: kind === "decision" ? cases : null,
         model: (item.model ?? "").trim(),
         systemPrompt: item.systemPrompt ?? "",
+        replaceSystemPrompt: item.replaceSystemPrompt ?? false,
         context,
         enabled: item.enabled ?? true,
       });

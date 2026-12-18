@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
-import { completion, replyWith, userPrompt } from "./fixtures/sse.ts";
+import { type ChatBody, completion, replyWith, userPrompt } from "./fixtures/sse.ts";
 import { dataDir, type FakeModel, fakeModel, until, useModel } from "./helpers.ts";
 
 // The schema and the runner are built against the live tables at import time, so the database
@@ -10,6 +10,8 @@ dataDir("flow-run");
 let replies: string[] = [];
 /** The user message of every request it received, so a test can see what a step was shown. */
 let prompts: string[] = [];
+/** The system message of every request, so a test can see how the layers stacked. */
+let systems: string[] = [];
 /** The `response_format` of every request, so a test can see which ones were held to a schema. */
 let formats: unknown[] = [];
 /** Requests to leave unanswered, so a run can be caught mid-flow and stopped. */
@@ -25,6 +27,7 @@ let cron: typeof import("../server/scheduler/cron.ts");
 beforeAll(async () => {
   model = await fakeModel((body, response) => {
     formats.push(body.response_format);
+    systems.push(systemOf(body));
     prompts.push(userPrompt(body));
     // Accepted and never answered: the run stays in flight until it is stopped.
     if (++received > hangAfter) {
@@ -47,13 +50,27 @@ afterAll(async () => {
   await model.close();
 });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await settingsPrompt("");
   replies = [];
   prompts = [];
+  systems = [];
   formats = [];
   hangAfter = Number.POSITIVE_INFINITY;
   received = 0;
 });
+
+const systemOf = (body: ChatBody) =>
+  body.messages.find((message) => message.role === "system")?.content ?? "";
+
+/** Sets the bottom layer of every run's system prompt. */
+async function settingsPrompt(systemPrompt: string) {
+  const { eq } = await import("drizzle-orm");
+  await client.db
+    .update(tables.settings)
+    .set({ systemPrompt })
+    .where(eq(tables.settings.id, "default"));
+}
 
 /** A task with its own prompt, plus whatever steps hang off it. */
 async function task(name: string, prompt: string) {
@@ -273,4 +290,93 @@ test("a run started by hand can carry a payload, and it reaches the prompt and t
   const { eq } = await import("drizzle-orm");
   const [row] = await client.db.select().from(tables.runs).where(eq(tables.runs.id, run.id));
   expect(row.payload).toEqual({ pushed: ["a", "b"] });
+});
+
+test("the settings', the task's and a step's system prompts add up, in that order", async () => {
+  await settingsPrompt("You run on a schedule.");
+  const [{ id: taskId }] = await client.db
+    .insert(tables.tasks)
+    .values({ name: "stack", prompt: "go", systemPrompt: "Reply in French." })
+    .returning();
+  await addStep({ taskId, name: "next", prompt: "go on", systemPrompt: "Be brief." });
+  replies = ["un", "deux"];
+
+  const run = await runner.runTask(taskId);
+  expect(run.status).toBe("ok");
+  // The task's own prompt is no step: its layer is the task's, and it is not said twice.
+  expect(systems[0]).toBe("You run on a schedule.\n\nReply in French.");
+  expect(systems[1]).toBe("You run on a schedule.\n\nReply in French.\n\nBe brief.");
+});
+
+test("a task set to replace drops the settings' system prompt, and a step still adds to it", async () => {
+  await settingsPrompt("You run on a schedule.");
+  const [{ id: taskId }] = await client.db
+    .insert(tables.tasks)
+    .values({ name: "own", prompt: "go", systemPrompt: "Only this.", replaceSystemPrompt: true })
+    .returning();
+  await addStep({ taskId, name: "next", prompt: "go on", systemPrompt: "Be brief." });
+  replies = ["one", "two"];
+
+  await runner.runTask(taskId);
+  expect(systems).toEqual(["Only this.", "Only this.\n\nBe brief."]);
+});
+
+test("a step set to replace drops the task's and the settings' system prompts", async () => {
+  await settingsPrompt("You run on a schedule.");
+  const [{ id: taskId }] = await client.db
+    .insert(tables.tasks)
+    .values({ name: "step-own", prompt: "go", systemPrompt: "Reply in French." })
+    .returning();
+  await addStep({
+    taskId,
+    name: "alone",
+    prompt: "go on",
+    systemPrompt: "Answer in one word.",
+    replaceSystemPrompt: true,
+  });
+  await addStep({ taskId, name: "after", prompt: "and then", position: 1 });
+  replies = ["un", "word", "trois"];
+
+  await runner.runTask(taskId);
+  expect(systems).toEqual([
+    "You run on a schedule.\n\nReply in French.",
+    "Answer in one word.",
+    // The replace is the step's own: the step after it is back to the task's stack.
+    "You run on a schedule.\n\nReply in French.",
+  ]);
+});
+
+test("a blank layer set to replace is no layer, and replaces nothing", async () => {
+  await settingsPrompt("You run on a schedule.");
+  const [{ id: taskId }] = await client.db
+    .insert(tables.tasks)
+    .values({ name: "blank", prompt: "go", systemPrompt: "  \n", replaceSystemPrompt: true })
+    .returning();
+  await addStep({ taskId, name: "next", prompt: "go on", replaceSystemPrompt: true });
+  replies = ["one", "two"];
+
+  await runner.runTask(taskId);
+  expect(systems).toEqual(["You run on a schedule.", "You run on a schedule."]);
+});
+
+test("a decision's instruction comes after every layer, a replacing one included", async () => {
+  await settingsPrompt("You run on a schedule.");
+  const [{ id: taskId }] = await client.db
+    .insert(tables.tasks)
+    .values({ name: "decide", prompt: "go", systemPrompt: "Reply in French." })
+    .returning();
+  await addStep({
+    taskId,
+    name: "check",
+    kind: "decision",
+    prompt: "is it done?",
+    cases: ["yes", "no"],
+    systemPrompt: "Judge strictly.",
+    replaceSystemPrompt: true,
+  });
+  replies = ["ok", '{"case": "yes"}'];
+
+  await runner.runTask(taskId);
+  const { decisionInstruction } = await import("../server/runner/flow.ts");
+  expect(systems[1]).toBe(`Judge strictly.\n\n${decisionInstruction(["yes", "no"])}`);
 });

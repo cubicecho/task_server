@@ -38,6 +38,8 @@ export interface DraftStep {
   cases: string[];
   model: string;
   systemPrompt: string;
+  /** Use `systemPrompt` in place of the task's and the ones under it, rather than after them. */
+  replaceSystemPrompt: boolean;
   context: StepContext;
   enabled: boolean;
   branches: DraftBranch[];
@@ -55,6 +57,7 @@ export function emptyStep(kind: StepKind): DraftStep {
     cases: kind === "decision" ? ["yes", "no"] : [],
     model: "",
     systemPrompt: "",
+    replaceSystemPrompt: false,
     context: "all",
     enabled: true,
     branches:
@@ -87,6 +90,7 @@ export function toDraft(rows: readonly StepFieldsFragment[]): DraftStep[] {
       cases: asStrings(row.cases),
       model: row.model,
       systemPrompt: row.systemPrompt,
+      replaceSystemPrompt: row.replaceSystemPrompt,
       context: asContext(row.context),
       enabled: row.enabled,
       branches: [],
@@ -147,6 +151,7 @@ export function toInput(steps: readonly DraftStep[]): StepInput[] {
     ...(step.kind === "decision" ? { cases: step.cases.map((label) => label.trim()) } : {}),
     model: step.model,
     systemPrompt: step.systemPrompt,
+    replaceSystemPrompt: step.replaceSystemPrompt,
     context: step.context,
     enabled: step.enabled,
     ...(step.kind === "decision"

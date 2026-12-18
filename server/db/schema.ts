@@ -83,6 +83,11 @@ export const agents = pgTable("agents", {
   apiKey: text().notNull().default(""),
   model: text().notNull().default(""),
   systemPrompt: text().notNull().default(""),
+  /**
+   * Whether `systemPrompt` takes the place of the settings row's rather than being added after
+   * it. Off adds; a blank prompt is no layer either way. See `runner/system-prompt.ts`.
+   */
+  replaceSystemPrompt: boolean().notNull().default(false),
   maxTokens: integer().notNull().default(-1),
   temperature: real().notNull().default(-1),
   maxToolIterations: integer().notNull().default(-1),
@@ -128,6 +133,8 @@ export const tasks = pgTable("tasks", {
   agentId: text().references(() => agents.id, { onDelete: "set null" }),
   model: text().notNull().default(""),
   systemPrompt: text().notNull().default(""),
+  /** Whether `systemPrompt` takes the place of the settings' and the profile's, rather than adding. */
+  replaceSystemPrompt: boolean().notNull().default(false),
   enabled: boolean().notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -188,6 +195,8 @@ export const steps = pgTable(
     cases: jsonb().$type<string[]>(),
     model: text().notNull().default(""),
     systemPrompt: text().notNull().default(""),
+    /** Whether `systemPrompt` takes the place of every layer below it, the task's included. */
+    replaceSystemPrompt: boolean().notNull().default(false),
     context: text({ enum: ["all", "previous", "none"] })
       .notNull()
       .default("all"),

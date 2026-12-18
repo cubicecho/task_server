@@ -17,6 +17,7 @@ import { declineUnattended } from "./elicitations.ts";
 import { mcp } from "./mcp.ts";
 import { replayPolicy } from "./profile.ts";
 import { isRemoteAgent, NO_SERVERS } from "./remote-agent.ts";
+import { joinPrompts } from "./system-prompt.ts";
 
 /** What a step produced and what it cost — and, summed over its steps, what a whole flow did. */
 export interface AgentResult {
@@ -53,7 +54,10 @@ export interface AgentResult {
 export interface AgentOptions {
   config: Settings;
   model: string;
+  /** The settings' and the profile's system prompt: the host's half. See `system-prompt.ts`. */
   systemPrompt: string;
+  /** What the task and the step add after it, with the run's own instructions last. */
+  taskPrompt?: string;
   prompt: string;
   /**
    * The flow step this is, by name. The loop opens and closes the step with `exchange` and
@@ -108,6 +112,7 @@ export async function runAgent({
   config,
   model,
   systemPrompt,
+  taskPrompt = "",
   prompt,
   exchange,
   context = "",
@@ -177,7 +182,7 @@ export async function runAgent({
               ? { tasks: { compaction: { model: config.compactionModel, endpoint: config } } }
               : {}),
           },
-      systemPrompt,
+      systemPrompt: joinPrompts([systemPrompt, taskPrompt]),
       // The context goes on the step's one question and stays there for the step's whole loop: a
       // run keeps no transcript, so there is no stored message it could leak into. What is said
       // above it is set once in `hooks.ts`, which is the only place a context comes from.

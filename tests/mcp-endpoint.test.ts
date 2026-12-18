@@ -226,6 +226,7 @@ describe.each(BOTH_ERAS)("%s era", (_era, connect) => {
       "agentId",
       "model",
       "systemPrompt",
+      "replaceSystemPrompt",
       "enabled",
       "createdAt",
       "updatedAt",

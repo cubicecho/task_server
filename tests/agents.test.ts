@@ -50,6 +50,7 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   apiKey: "",
   model: "",
   systemPrompt: "",
+  replaceSystemPrompt: false,
   maxTokens: -1,
   temperature: -1,
   maxToolIterations: -1,

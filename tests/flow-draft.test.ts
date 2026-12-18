@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { StepFieldsFragment } from "@/__generated__/graphql/graphql";
-import { toDraft } from "@/lib/flow";
+import { toDraft, toInput } from "@/lib/flow";
 
 /**
  * The server stores steps flat — each one naming its parent and the arm it sits in — and the
@@ -20,6 +20,7 @@ const row = (values: Record<string, unknown> & { id: string }): StepFieldsFragme
     cases: null,
     model: "",
     systemPrompt: "",
+    replaceSystemPrompt: false,
     context: "all",
     enabled: true,
     ...values,
@@ -68,4 +69,12 @@ test("the flat rows become the tree they describe", () => {
   expect(decision.branches.map((branch) => branch.case)).toEqual(["error", "clean"]);
   expect(decision.branches[0].steps.map((step) => step.id)).toEqual(["c"]);
   expect(decision.branches[1].steps[0].enabled).toBe(false);
+});
+
+// `setTaskSteps` writes the flow whole, so a column the editor drops is reset on every save.
+test("a step's replace switch survives a trip through the editor", () => {
+  const [step] = toInput(
+    toDraft([row({ id: "a", systemPrompt: "Be brief.", replaceSystemPrompt: true })]),
+  );
+  expect(step).toMatchObject({ systemPrompt: "Be brief.", replaceSystemPrompt: true });
 });

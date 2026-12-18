@@ -415,6 +415,7 @@ test("every inherit sentinel survives the trip, and so does every zero", async (
     baseUrl: "",
     model: "",
     systemPrompt: "",
+    replaceSystemPrompt: false,
     maxTokens: -1,
     temperature: -1,
     maxToolIterations: -1,

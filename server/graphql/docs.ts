@@ -60,7 +60,12 @@ export const COLUMN_DOCS: ColumnDocs = {
       "OpenAI-compatible endpoint for tasks on this profile. Empty uses the server's own. A " +
       "profile with an endpoint of its own never inherits the server's API key.",
     model: "Empty falls back to the server's default model.",
-    systemPrompt: "Empty falls back to the server's default system prompt.",
+    systemPrompt:
+      "Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds " +
+      "nothing.",
+    replaceSystemPrompt:
+      "Use this profile's system prompt in place of the server's rather than after it. Does " +
+      "nothing while the prompt is empty.",
     maxTokens: "Ceiling on one reply. `-1` inherits the server default; `0` is not a ceiling.",
     temperature: "Sampling temperature. `-1` inherits the server default.",
     maxToolIterations: "Ceiling on tool round-trips in a run. `-1` inherits the server default.",
@@ -91,7 +96,12 @@ export const COLUMN_DOCS: ColumnDocs = {
       "`{{resource:<server slug>:<uri>}}` is that MCP resource, read fresh on every run, and " +
       "`{{run.date}}` the day the run stands for.",
     model: "Empty falls back to the default model in settings.",
-    systemPrompt: "Empty falls back to the default system prompt in settings.",
+    systemPrompt:
+      "Added after the system prompt in settings (or the profile's), unless " +
+      "`replaceSystemPrompt` is on. Empty adds nothing.",
+    replaceSystemPrompt:
+      "Use this task's system prompt in place of the settings' and the profile's rather than " +
+      "after them. Does nothing while the prompt is empty.",
     enabled: "A disabled task is never started by a trigger, and can still be run by hand.",
   },
 
@@ -118,7 +128,12 @@ export const COLUMN_DOCS: ColumnDocs = {
       "`{{resource:<server slug>:<uri>}}` an MCP resource as it reads when the step starts.",
     cases: "Decision only: the arms it may choose between. `default` is always available.",
     model: "Empty falls back to the task's model, then to settings.",
-    systemPrompt: "Empty falls back to the task's system prompt, then to settings.",
+    systemPrompt:
+      "Added after the task's system prompt and the ones under it, unless " +
+      "`replaceSystemPrompt` is on. Empty adds nothing.",
+    replaceSystemPrompt:
+      "Use this step's system prompt in place of the task's, the profile's and the settings' " +
+      "rather than after them. Does nothing while the prompt is empty.",
     context: "How much of the run so far this step is shown before its own prompt.",
     enabled: "A disabled step is passed over, and leaves a `skipped` row in the run.",
   },
@@ -246,7 +261,9 @@ export const COLUMN_DOCS: ColumnDocs = {
       "Any OpenAI-compatible endpoint: Ollama `:11434/v1`, LM Studio `:1234/v1`, OpenAI, " +
       "OpenRouter, vLLM.",
     model: "The model a task uses unless it names one of its own.",
-    systemPrompt: "What every run is told before its prompt, unless the task overrides it.",
+    systemPrompt:
+      "What every run is told before its prompt. A profile, a task and a step add to it unless " +
+      "one is set to replace it.",
     maxTokens: "Ceiling on one reply.",
     temperature: "Sampling temperature passed to the model.",
     maxToolIterations:

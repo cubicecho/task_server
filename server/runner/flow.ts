@@ -23,6 +23,7 @@ import { loadSettings } from "./llm.ts";
 import { readPromptResources } from "./prompt-resources.ts";
 import { isRemoteAgent } from "./remote-agent.ts";
 import { serverLogCollector } from "./server-logs.ts";
+import { joinPrompts, type PromptLayer, stackSystemPrompt } from "./system-prompt.ts";
 
 /**
  * A task as a flow: its prompt, then a tree of steps under it.
@@ -275,7 +276,8 @@ interface Plan {
    */
   cases: string[];
   model: string;
-  systemPrompt: string;
+  /** The step's own layer of the system prompt. Absent on the task's own prompt, whose is the task's. */
+  systemPrompt?: PromptLayer;
   context: Step["context"];
   depth: number;
 }
@@ -452,12 +454,18 @@ export async function runFlow({
         at,
       };
 
-      const configured = plan.systemPrompt || task.systemPrompt || config.systemPrompt || "";
-      // The standing rule about what an `<untrusted>` block is goes in the system prompt, as
-      // agent-core asks, and only for a step that has one: the rest keep the prompt they had.
-      const systemPrompt = reads.length
-        ? `${configured}\n\n${UNTRUSTED_PREFACE}`.trim()
-        : configured;
+      const stacked = stackSystemPrompt(config.systemPrompt, [
+        { text: task.systemPrompt, replace: task.replaceSystemPrompt },
+        ...(plan.systemPrompt ? [plan.systemPrompt] : []),
+      ]);
+      // After every layer, so no layer can replace them. The standing rule about what an
+      // `<untrusted>` block is goes in the system prompt, as agent-core asks, and only for a step
+      // that has one: the rest keep the prompt they had.
+      const taskPrompt = joinPrompts([
+        stacked.task,
+        reads.length ? UNTRUSTED_PREFACE : "",
+        plan.kind === "decision" ? decisionInstruction(plan.cases) : "",
+      ]);
 
       const gathered = await hooks?.before(turn, signal, emit);
       notes.push(...(gathered?.notes ?? []));
@@ -474,10 +482,8 @@ export async function runFlow({
       const agentResult = await runAgent({
         config,
         model: modelFor(plan),
-        systemPrompt:
-          plan.kind === "decision"
-            ? `${systemPrompt}\n\n${decisionInstruction(plan.cases)}`.trim()
-            : systemPrompt,
+        systemPrompt: stacked.host,
+        taskPrompt,
         prompt: turn.prompt,
         exchange: plan.name,
         context: gathered?.context,
@@ -684,7 +690,6 @@ export async function runFlow({
     prompt: task.prompt,
     cases: [],
     model: task.model,
-    systemPrompt: task.systemPrompt,
     context: "none",
     depth: 0,
   });
@@ -706,7 +711,7 @@ function toPlan(node: FlowNode, name: string, depth: number): Plan {
     prompt: step.prompt,
     cases: hasDefault ? [...declared, DEFAULT_BRANCH] : declared,
     model: step.model,
-    systemPrompt: step.systemPrompt,
+    systemPrompt: { text: step.systemPrompt, replace: step.replaceSystemPrompt },
     context: step.context,
     depth,
   };
