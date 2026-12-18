@@ -13,7 +13,13 @@ import {
   UpdateTaskDocument,
   UpdateTriggerDocument,
 } from "@/__generated__/graphql/graphql";
-import { InputField, SelectField, TextareaField, useAppForm } from "@/components/app-form";
+import {
+  InputField,
+  SelectField,
+  SwitchField,
+  TextareaField,
+  useAppForm,
+} from "@/components/app-form";
 import { FieldRow } from "@/components/field-row";
 import { LoadState } from "@/components/load-state";
 import { ModelSelectField } from "@/components/model-select-field";
@@ -106,6 +112,7 @@ interface Form {
   agentId: string;
   model: string;
   systemPrompt: string;
+  replaceSystemPrompt: boolean;
   triggers: DraftTrigger[];
   /**
    * The flow, held as `unknown` and cast at the two places it crosses this boundary.
@@ -154,6 +161,7 @@ function TaskForm({ task }: { task?: TaskDetailFieldsFragment }) {
         agentId: form.agentId === NO_AGENT ? null : form.agentId,
         model: form.model,
         systemPrompt: form.systemPrompt,
+        replaceSystemPrompt: form.replaceSystemPrompt,
       };
 
       if (done.taskId) {
@@ -221,6 +229,7 @@ function TaskForm({ task }: { task?: TaskDetailFieldsFragment }) {
     agentId: task?.agentId ?? NO_AGENT,
     model: task?.model ?? "",
     systemPrompt: task?.systemPrompt ?? "",
+    replaceSystemPrompt: task?.replaceSystemPrompt ?? false,
     triggers: toDraftTriggers(task?.triggers ?? []),
     steps: toDraft(task?.steps ?? []),
   };
@@ -379,13 +388,20 @@ function TaskForm({ task }: { task?: TaskDetailFieldsFragment }) {
                         name="systemPrompt"
                         label="System prompt"
                         description={doc("systemPrompt")}
-                        placeholder="(default from Settings)"
+                        placeholder="(adds nothing)"
                       />
                     </>
                   }
                 />
               )}
             </form.Subscribe>
+            <SwitchField
+              form={form}
+              name="replaceSystemPrompt"
+              label="Replace the prompts below"
+              description={doc("replaceSystemPrompt")}
+              className="rounded-md border p-3"
+            />
 
             <form.Field
               name="triggers"

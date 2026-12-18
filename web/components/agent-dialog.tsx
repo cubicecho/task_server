@@ -16,6 +16,7 @@ import {
   ComboboxField,
   InputField,
   NumberField,
+  SwitchField,
   TextareaField,
   useAppForm,
 } from "@/components/app-form";
@@ -54,6 +55,7 @@ interface Draft {
   apiKey: string;
   model: string;
   systemPrompt: string;
+  replaceSystemPrompt: boolean;
   reasoningReplay: AgentsReasoningReplayEnum;
   maxTokens: number | null;
   temperature: number | null;
@@ -80,6 +82,7 @@ const toDraft = (agent?: AgentFieldsFragment): Draft => ({
   apiKey: "",
   model: agent?.model ?? "",
   systemPrompt: agent?.systemPrompt ?? "",
+  replaceSystemPrompt: agent?.replaceSystemPrompt ?? false,
   reasoningReplay: agent?.reasoningReplay ?? AgentsReasoningReplayEnum.Inherit,
   maxTokens: shown(agent?.maxTokens ?? -1),
   temperature: shown(agent?.temperature ?? -1),
@@ -237,7 +240,14 @@ export function AgentDialog({
             label="System prompt"
             description={doc("systemPrompt")}
             rows={3}
-            placeholder="(from settings)"
+            placeholder="(adds nothing)"
+          />
+          <SwitchField
+            form={form}
+            name="replaceSystemPrompt"
+            label="Replace the prompts below"
+            description={doc("replaceSystemPrompt")}
+            className="rounded-md border p-3"
           />
 
           <RadioGroupField
