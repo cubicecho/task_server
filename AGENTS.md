@@ -419,6 +419,21 @@ is inherit, and the sentinel differs by column because zero is a real answer for
 `""` for text, `-1` for a number, the word `inherit` for `toolDiscovery`, `toolExecution`,
 `reasoningReplay` and `serverInstructions` — the last a boolean in settings, and `on`/`off` here.
 
+**A step's system prompt is layers that add up.** Settings, then the profile, then the task,
+then the step: each adds after the ones below it unless its `replaceSystemPrompt` is on, and a
+blank one is no layer, its switch included, so a switch left on over an emptied box cannot send
+a step no system prompt. The profile's layer is the resolver's — `agentLayer` writes its `system`
+part with `mode: "extend"`, or `replace` with the switch on, and that mode is what an exported
+spec carries; an imported part with no mode overwrites in place, which is what every export
+before this said, so it arrives replacing. The task's and the step's are stacked by
+`stackSystemPrompt` in `server/runner/system-prompt.ts`, after which `flow.ts` puts the untrusted
+preface and a decision's instruction, so no layer can replace them. The task's own first step is
+no step: its layer is the task's, once. The two halves stay apart as far as `runAgent`, which
+joins them for a plain model and, on an ai-router agent, sends the host half as the leading
+system message and the task half as an `agent_core.prompt` part named `task`. Every row that
+had a prompt when the column arrived was migrated to replace, so the upgrade changed no running
+task's prompt; a new row adds.
+
 `reasoningReplay` is agent-core's own `model.reasoningReplay` — which of the model's replies
 carry its thinking back to it — and is laid over by the resolver like any spec field. The one
 wrinkle is a spelling: agent-core's `tool-loop` is `tool_loop` in both columns, because a GraphQL
@@ -465,7 +480,8 @@ min-agent's until agent-core reads it
 `runAgent` then runs the loop under `remoteAgent: true`. The agent keeps its own tools,
 compaction, pruning, tool loading and context window, so no preselection, compaction model or
 window lookup is asked of an endpoint that serves agents and no plain model. The sampling and the
-system prompt are sent as for any step: the system prompt becomes the agent's `host` prompt part.
+system prompt are sent as for any step: the settings' and the profile's prompt becomes the
+agent's `host` prompt part, and the task's and the step's an app part, `task`, after it.
 
 Such a run reaches only the MCP servers its profile names, and **none where it names none** —
 the one place an empty `mcpServerIds` is not every server, since every server this one dials
