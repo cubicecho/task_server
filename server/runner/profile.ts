@@ -1,6 +1,7 @@
 import {
   type AgentSpec,
   defineSpecColumns,
+  PROMPT_MODES,
   ReasoningReplay,
   resolveAgentSpec,
   resolveApiKey,
@@ -33,7 +34,10 @@ export interface RunConfig {
   remote: boolean;
 }
 
-/** The one id both rows write their system prompt under, so a profile's replaces the server's. */
+/**
+ * The one id both rows write their system prompt under. The profile's part says by its mode
+ * whether it adds to the server's or takes its place, so the resolver stacks them.
+ */
 const SYSTEM = "system";
 
 /**
@@ -131,7 +135,13 @@ const AGENT_COLUMNS = defineSpecColumns<Agent>({
  * hands out this same layer with its slugs put back, and a second projection would be a second
  * opinion on "inherit".
  */
-export const agentLayer = (agent: Agent): AgentSpec => AGENT_COLUMNS.toLayer(agent);
+export function agentLayer(agent: Agent): AgentSpec {
+  const layer = AGENT_COLUMNS.toLayer(agent);
+  const mode = agent.replaceSystemPrompt ? PROMPT_MODES.replace : PROMPT_MODES.extend;
+  return layer.prompt
+    ? { ...layer, prompt: layer.prompt.map((part) => ({ ...part, mode })) }
+    : layer;
+}
 
 /**
  * The settings row as this agent would have it.

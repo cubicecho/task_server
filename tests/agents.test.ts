@@ -90,6 +90,7 @@ const GOLDEN: {
     agent: {
       model: "gpt-5",
       systemPrompt: "profile prompt",
+      replaceSystemPrompt: true,
       maxTokens: 4000,
       temperature: 1.5,
       maxToolIterations: 3,
@@ -166,7 +167,33 @@ const GOLDEN: {
   {
     name: "a padded string is trimmed on the way in",
     agent: { model: "  gpt-5 ", systemPrompt: "\n  be brief\n", toolSelectModel: " tiny " },
-    expected: { model: "gpt-5", systemPrompt: "be brief", toolSelectModel: "tiny" },
+    expected: {
+      model: "gpt-5",
+      systemPrompt: "server prompt\n\nbe brief",
+      toolSelectModel: "tiny",
+    },
+  },
+  {
+    name: "a profile's prompt adds to the server's",
+    agent: { systemPrompt: "profile prompt" },
+    expected: { systemPrompt: "server prompt\n\nprofile prompt" },
+  },
+  {
+    name: "a profile's prompt set to replace takes the server's place",
+    agent: { systemPrompt: "profile prompt", replaceSystemPrompt: true },
+    expected: { systemPrompt: "profile prompt" },
+  },
+  {
+    name: "a profile's prompt adds to nothing where the server has none",
+    settings: { systemPrompt: "" },
+    agent: { systemPrompt: "profile prompt" },
+    expected: { systemPrompt: "profile prompt" },
+  },
+  {
+    // A blank prompt is no part at all, so its mode has nothing to say.
+    name: "a blank profile prompt set to replace leaves the server's alone",
+    agent: { systemPrompt: " ", replaceSystemPrompt: true },
+    expected: {},
   },
   {
     name: "an empty string in settings stays empty under a profile that inherits it",
