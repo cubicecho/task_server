@@ -2,6 +2,7 @@ import {
   type AgentSpec,
   exportSpec,
   findSpecSecrets,
+  PROMPT_MODES,
   parseSpec,
   type SecretHint,
   type SpecServer,
@@ -158,6 +159,7 @@ export type ImportedAgent = Pick<
   | "baseUrl"
   | "model"
   | "systemPrompt"
+  | "replaceSystemPrompt"
   | "maxTokens"
   | "temperature"
   | "maxToolIterations"
@@ -508,23 +510,23 @@ export function planImport(
   }
 
   // A profile holds one prompt, a column of plain text. Parts are joined in the document's order,
-  // and what a part says beyond its content — a role, a mode, the modes an app may use — has no
-  // column to land in.
+  // and what a part says beyond its content and its mode — a role, the modes an app may use — has
+  // no column to land in. The mode is `replaceSystemPrompt`: the prompt adds to the server's only
+  // where every part says `extend`, since a part with no mode overwrites the one below.
   const texts: string[] = [];
+  let extending = true;
   for (const [index, part] of (spec.prompt ?? []).entries()) {
     if (part.content === "") {
       drop(`prompt[${index}]`, "an empty part deletes the one below it, which a row cannot say");
       continue;
     }
     texts.push(part.content);
+    extending &&= part.mode === PROMPT_MODES.extend;
     if (part.name !== "system") {
       drop(`prompt[${index}].name`, `"${part.name}" — the one prompt a profile holds is "system"`);
     }
     if (part.role !== "system") {
       drop(`prompt[${index}].role`, `"${part.role}" — a profile's prompt is a system part`);
-    }
-    if (part.mode !== undefined) {
-      drop(`prompt[${index}].mode`, "a profile's prompt replaces the server's, so it has no mode");
     }
     if (part.allowedModes !== undefined) {
       drop(`prompt[${index}].allowedModes`, "a profile has no such setting");
@@ -556,6 +558,7 @@ export function planImport(
     baseUrl: spec.endpoint?.baseUrl?.trim() ?? "",
     model: spec.model?.model?.trim() ?? "",
     systemPrompt: texts.join("\n\n"),
+    replaceSystemPrompt: texts.length > 0 && !extending,
     maxTokens: whole("model.maxTokens", spec.model?.maxTokens),
     temperature: spec.model?.temperature ?? -1,
     // The parser has already dropped a value that is not one of the three, with the reason.

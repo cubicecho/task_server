@@ -291,6 +291,12 @@ export const StepInputType: GraphQLInputObjectType = new GraphQLInputObjectType(
     },
     model: { type: GraphQLString, description: "Empty falls back to the task's, then Settings'." },
     systemPrompt: { type: GraphQLString },
+    replaceSystemPrompt: {
+      type: GraphQLBoolean,
+      description:
+        "Use this step's system prompt in place of the task's and the ones under it, rather than " +
+        "after them. Off (default) adds.",
+    },
     context: {
       type: GraphQLString,
       description:
@@ -376,6 +382,7 @@ const AgentSpecProfileType = new GraphQLObjectType({
     baseUrl: { type: new GraphQLNonNull(GraphQLString) },
     model: { type: new GraphQLNonNull(GraphQLString) },
     systemPrompt: { type: new GraphQLNonNull(GraphQLString) },
+    replaceSystemPrompt: { type: new GraphQLNonNull(GraphQLBoolean) },
     maxTokens: { type: new GraphQLNonNull(GraphQLInt) },
     temperature: { type: new GraphQLNonNull(GraphQLFloat) },
     maxToolIterations: { type: new GraphQLNonNull(GraphQLInt) },

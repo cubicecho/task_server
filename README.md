@@ -32,9 +32,11 @@ instead of the UI.
 
 ## The model
 
-- **task** — a name, a prompt, and optional per-task model and system prompt overrides. The
-  prompt is the first thing that runs; anything after it is the task's flow.
-- **step** — one node of that flow: its own prompt, optional model and system prompt, and how
+- **task** — a name, a prompt, an optional model of its own and a system prompt that adds to
+  the settings' (or replaces it, with **Replace the prompts below**). The prompt is the first
+  thing that runs; anything after it is the task's flow.
+- **step** — one node of that flow: its own prompt, optional model, a system prompt that adds
+  to the task's (or replaces every layer below it), and how
   much of the run so far it is shown. A `decision` step also carries the cases it may choose
   between, and the steps that hang under each of them. See **Flows**.
 - **trigger** — what starts a task. `kind: cron` fires on a schedule; `kind: event` fires when
@@ -111,7 +113,9 @@ it:
   tool discovery, the tool-picking model and the compaction model.
 - **MCP servers left empty reach nothing**, not every server, as they would on a plain model. A
   server picked here is handed to the agent as one of this server's own tools, run here.
-- The system prompt, temperature and max tokens are sent as for any step.
+- The temperature and max tokens are sent as for any step. The system prompt is sent in two
+  parts: the settings' and the profile's as the leading system message (the agent's `host`
+  part), and the task's and the step's as a `task` part under `agent_core.prompt`.
 - The agent's own tool calls are listed on the step, and the step shows the router's run id,
   which `GET /runs/<id>` on the router reads in full.
 - A decision answered in prose is read back on the settings' own endpoint.

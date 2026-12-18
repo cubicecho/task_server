@@ -226,3 +226,75 @@ test("a run on an agent profile reaches no server, records the router's run, and
   expect(plainSent).toHaveLength(1);
   expect(plainSent[0].response_format).toBeDefined();
 });
+
+/** What a request to the router carried under `agent_core.prompt`. */
+const appParts = (body: ChatBody) =>
+  (body as { agent_core?: { prompt?: unknown } }).agent_core?.prompt;
+
+test("a step on an agent sends the task's half of the system prompt as a part of its own", async () => {
+  const { runAgent } = await import("../server/runner/agent.ts");
+  await runAgent({
+    config: onRouter(),
+    model: "personal-finance",
+    systemPrompt: "you run on a schedule",
+    taskPrompt: "reply in French",
+    prompt: "what is due this week?",
+  });
+  const body = sent[0];
+  expect(body.messages[0]).toEqual({ role: "system", content: "you run on a schedule" });
+  expect(appParts(body)).toEqual([{ role: "system", name: "task", content: "reply in French" }]);
+  // Beside the progress it already asked for, not in place of it.
+  expect((body as { agent_core?: unknown }).agent_core).toMatchObject({ progress: true });
+});
+
+test("on an agent, the settings' and the profile's prompts are the host and the task's and the step's the task part", async () => {
+  const client = await import("../server/db/client.ts");
+  const tables = await import("../server/db/schema.ts");
+  const runner = await import("../server/runner/run.ts");
+  const { eq } = await import("drizzle-orm");
+  const setPrompt = (systemPrompt: string) =>
+    client.db
+      .update(tables.settings)
+      .set({ systemPrompt })
+      .where(eq(tables.settings.id, "default"));
+
+  await useModel(plain);
+  await setPrompt("You run on a schedule.");
+  try {
+    const [agent] = await client.db
+      .insert(tables.agents)
+      .values({
+        name: "finance-layers",
+        baseUrl: router.baseUrl,
+        model: "personal-finance",
+        systemPrompt: "Mind the budget.",
+      })
+      .returning();
+    const [task] = await client.db
+      .insert(tables.tasks)
+      .values({
+        name: "layers",
+        prompt: "what is due?",
+        agentId: agent.id,
+        systemPrompt: "Reply in French.",
+      })
+      .returning();
+    await client.db
+      .insert(tables.steps)
+      .values({ taskId: task.id, name: "then", prompt: "and after?", systemPrompt: "Be brief." });
+    replies = ["un", "deux"];
+
+    const run = await runner.runTask(task.id);
+    expect(run.status).toBe("ok");
+    expect(sent.map((body) => body.messages[0])).toEqual([
+      { role: "system", content: "You run on a schedule.\n\nMind the budget." },
+      { role: "system", content: "You run on a schedule.\n\nMind the budget." },
+    ]);
+    expect(sent.map(appParts)).toEqual([
+      [{ role: "system", name: "task", content: "Reply in French." }],
+      [{ role: "system", name: "task", content: "Reply in French.\n\nBe brief." }],
+    ]);
+  } finally {
+    await setPrompt("");
+  }
+});
