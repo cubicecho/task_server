@@ -1,14 +1,11 @@
 /**
  * A step's system prompt, as the layers it is written in add up.
  *
- * The layers are, bottom first, the settings row, the task's agent profile, the task and the step.
- * Each adds to the ones below it unless it is set to replace them, and a blank one is no layer at
- * all — its replace switch included, so a switch left on over an emptied box cannot silently send a
- * step no system prompt. The bottom two are laid over each other by agent-core's resolver in
- * `profile.ts` and arrive here as one `host` text; the task and the step are stacked here.
- *
- * The two halves are kept apart because an ai-router agent is told them apart: the host text is the
- * request's leading system message and the task's half is a prompt part of its own. See `agent.ts`.
+ * The layers are, bottom first, the settings row, the task's agent profile, the task and the step;
+ * each adds to the ones below it unless it replaces them, and a blank one is no layer, and its
+ * replace switch does nothing. The bottom two arrive here as one `host` text, laid over each other
+ * by agent-core's resolver in `profile.ts`. The two halves are returned apart because an ai-router
+ * agent is sent them separately.
  */
 
 /** One layer above the host's: a task's or a step's own system prompt. */

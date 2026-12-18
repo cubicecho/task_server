@@ -512,8 +512,7 @@ export function planImport(
   // A profile holds one prompt, a column of plain text. Parts are joined in the document's order,
   // and what a part says beyond its content and its mode — a role, the modes an app may use — has
   // no column to land in. The mode is `replaceSystemPrompt`: the prompt adds to the server's only
-  // where every part says `extend`, since a part with no mode overwrites the one below, which is
-  // what every profile exported before the prompts stacked says.
+  // where every part says `extend`, since a part with no mode overwrites the one below.
   const texts: string[] = [];
   let extending = true;
   for (const [index, part] of (spec.prompt ?? []).entries()) {
