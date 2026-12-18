@@ -1,8 +1,10 @@
 import {
   type AgentLoopHooks,
+  type AppPart,
   COMPACTION_DEFAULTS,
   contextLimitFor,
   type HookNote,
+  PROGRESS_FIELD,
   PRUNE_DEFAULTS,
   type RunArtifact,
   type RunEventInput,
@@ -54,9 +56,15 @@ export interface AgentResult {
 export interface AgentOptions {
   config: Settings;
   model: string;
-  /** The settings' and the profile's system prompt: the host's half. See `system-prompt.ts`. */
+  /**
+   * The settings' and the profile's system prompt: the host's half. See `system-prompt.ts`. An
+   * ai-router agent is sent it as the leading system message.
+   */
   systemPrompt: string;
-  /** What the task and the step add after it, with the run's own instructions last. */
+  /**
+   * What the task and the step add after it, with the run's own instructions last. A plain model
+   * reads it after `systemPrompt` in one text; an agent is sent it as the `task` prompt part.
+   */
   taskPrompt?: string;
   prompt: string;
   /**
@@ -99,6 +107,9 @@ export interface AgentOptions {
  * stops spend a run's budget on the ceiling.
  */
 const MAX_CONTINUATIONS = 2;
+
+/** The part an ai-router agent is sent the task's half of the system prompt in. */
+const taskPart = (content: string): AppPart => ({ role: "system", name: "task", content });
 
 /**
  * Runs one task to completion: send the prompt, execute whatever MCP tools the model asks
@@ -166,6 +177,11 @@ export async function runAgent({
             toolDiscovery: "eager",
             firstTokenSeconds: config.requestTimeoutSeconds,
             reasoningReplay: replayPolicy(config.reasoningReplay),
+            // The task's half as a prompt part of its own, which the router stacks after the
+            // leading system message's: the agent's record keeps the same split this does.
+            ...(taskPrompt.trim()
+              ? { extraBody: { [PROGRESS_FIELD]: { prompt: [taskPart(taskPrompt)] } } }
+              : {}),
           }
         : {
             // A step may run on a model other than the settings row's. The first token gets the
@@ -182,7 +198,8 @@ export async function runAgent({
               ? { tasks: { compaction: { model: config.compactionModel, endpoint: config } } }
               : {}),
           },
-      systemPrompt: joinPrompts([systemPrompt, taskPrompt]),
+      // An agent is told the two halves apart; a plain model reads them as one text.
+      systemPrompt: remote ? systemPrompt : joinPrompts([systemPrompt, taskPrompt]),
       // The context goes on the step's one question and stays there for the step's whole loop: a
       // run keeps no transcript, so there is no stored message it could leak into. What is said
       // above it is set once in `hooks.ts`, which is the only place a context comes from.
