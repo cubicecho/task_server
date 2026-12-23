@@ -13,6 +13,7 @@ import { ChevronDown, ChevronUp, GitBranch, Plus, Trash2, X } from "@/components
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { describeFor } from "@/lib/docs";
 import {
   CONTEXTS,
   DEFAULT_BRANCH,
@@ -24,6 +25,8 @@ import {
   sameCase,
 } from "@/lib/flow";
 import { cn } from "@/lib/utils";
+
+const doc = describeFor("Step");
 
 const CONTEXT_LABELS: Record<StepContext, string> = {
   all: "Everything so far",
@@ -308,52 +311,67 @@ function StepCard({
           <Collapsible
             title="Model, system prompt, context"
             contentSlot={
-              <FieldRow
-                perRow={3}
-                contentSlot={
-                  <>
-                    <FormField
-                      label="Model"
-                      // The function form: `ModelSelect` puts the id on whichever of its two controls
-                      // is on screen.
-                      controlSlot={(wired) => (
-                        <ModelSelect
-                          {...wired}
-                          value={step.model}
-                          onValueChange={(model) => patch({ model })}
-                          defaultLabel="Same as the task"
-                        />
-                      )}
+              <div className="flex flex-col gap-3">
+                <FieldRow
+                  perRow={3}
+                  contentSlot={
+                    <>
+                      <FormField
+                        label="Model"
+                        // The function form: `ModelSelect` puts the id on whichever of its two controls
+                        // is on screen.
+                        controlSlot={(wired) => (
+                          <ModelSelect
+                            {...wired}
+                            value={step.model}
+                            onValueChange={(model) => patch({ model })}
+                            defaultLabel="Same as the task"
+                          />
+                        )}
+                      />
+                      <FormField
+                        label="System prompt"
+                        description={doc("systemPrompt")}
+                        controlSlot={
+                          <Input
+                            value={step.systemPrompt}
+                            onChange={(event) => patch({ systemPrompt: event.target.value })}
+                            placeholder="(adds nothing)"
+                          />
+                        }
+                      />
+                      <FormField
+                        label="Sees"
+                        // Still the function form: the control spreads what it is handed onto the
+                        // trigger, and the trigger is the only element a Radix select renders.
+                        controlSlot={(wired) => (
+                          <Combobox
+                            {...wired}
+                            value={step.context}
+                            onValueChange={(context) => patch({ context: context as StepContext })}
+                            options={CONTEXTS.map((context) => ({
+                              value: context,
+                              label: CONTEXT_LABELS[context],
+                            }))}
+                          />
+                        )}
+                      />
+                    </>
+                  }
+                />
+                <FormField
+                  label="Replace the prompts below"
+                  description={doc("replaceSystemPrompt")}
+                  orientation="horizontal"
+                  className="rounded-md border p-3"
+                  controlSlot={
+                    <Switch
+                      checked={step.replaceSystemPrompt}
+                      onCheckedChange={(replaceSystemPrompt) => patch({ replaceSystemPrompt })}
                     />
-                    <FormField
-                      label="System prompt"
-                      controlSlot={
-                        <Input
-                          value={step.systemPrompt}
-                          onChange={(event) => patch({ systemPrompt: event.target.value })}
-                          placeholder="(same as the task)"
-                        />
-                      }
-                    />
-                    <FormField
-                      label="Sees"
-                      // Still the function form: the control spreads what it is handed onto the
-                      // trigger, and the trigger is the only element a Radix select renders.
-                      controlSlot={(wired) => (
-                        <Combobox
-                          {...wired}
-                          value={step.context}
-                          onValueChange={(context) => patch({ context: context as StepContext })}
-                          options={CONTEXTS.map((context) => ({
-                            value: context,
-                            label: CONTEXT_LABELS[context],
-                          }))}
-                        />
-                      )}
-                    />
-                  </>
-                }
-              />
+                  }
+                />
+              </div>
             }
           />
 

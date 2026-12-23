@@ -20,8 +20,15 @@ type Agent {
   """Empty falls back to the server's default model."""
   model: String!
 
-  """Empty falls back to the server's default system prompt."""
+  """
+  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String!
+
+  """
+  Use this profile's system prompt in place of the server's rather than after it. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: Boolean!
 
   """
   Ceiling on one reply. `-1` inherits the server default; `0` is not a ceiling.
@@ -166,6 +173,7 @@ enum TaskDistinctColumn {
   agentId
   model
   systemPrompt
+  replaceSystemPrompt
   enabled
   createdAt
   updatedAt
@@ -216,7 +224,9 @@ type AgentMinAggregate {
   """Empty falls back to the server's default model."""
   model: String
 
-  """Empty falls back to the server's default system prompt."""
+  """
+  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
 
   """
@@ -290,7 +300,9 @@ type AgentMaxAggregate {
   """Empty falls back to the server's default model."""
   model: String
 
-  """Empty falls back to the server's default system prompt."""
+  """
+  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
 
   """
@@ -352,6 +364,7 @@ type AgentCountNonNullAggregate {
   baseUrl: Int!
   model: Int!
   systemPrompt: Int!
+  replaceSystemPrompt: Int!
   maxTokens: Int!
   temperature: Int!
   maxToolIterations: Int!
@@ -423,7 +436,9 @@ type AgentGroupKeys {
   """Empty falls back to the server's default model."""
   model: String
 
-  """Empty falls back to the server's default system prompt."""
+  """
+  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
 
   """
@@ -476,6 +491,11 @@ type AgentGroupKeys {
   maxRetries: Int
   createdAt: DateTime
   updatedAt: DateTime
+
+  """
+  Use this profile's system prompt in place of the server's rather than after it. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: Boolean
 }
 
 """
@@ -500,8 +520,15 @@ type Task {
   """Empty falls back to the default model in settings."""
   model: String!
 
-  """Empty falls back to the default system prompt in settings."""
+  """
+  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String!
+
+  """
+  Use this task's system prompt in place of the settings' and the profile's rather than after them. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: Boolean!
 
   """
   A disabled task is never started by a trigger, and can still be run by hand.
@@ -581,6 +608,7 @@ enum StepDistinctColumn {
   cases
   model
   systemPrompt
+  replaceSystemPrompt
   context
   enabled
   createdAt
@@ -636,7 +664,9 @@ type TaskMinAggregate {
   """Empty falls back to the default model in settings."""
   model: String
 
-  """Empty falls back to the default system prompt in settings."""
+  """
+  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
   createdAt: DateTime
   updatedAt: DateTime
@@ -661,7 +691,9 @@ type TaskMaxAggregate {
   """Empty falls back to the default model in settings."""
   model: String
 
-  """Empty falls back to the default system prompt in settings."""
+  """
+  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
   createdAt: DateTime
   updatedAt: DateTime
@@ -674,6 +706,7 @@ type TaskCountNonNullAggregate {
   agentId: Int!
   model: Int!
   systemPrompt: Int!
+  replaceSystemPrompt: Int!
   enabled: Int!
   createdAt: Int!
   updatedAt: Int!
@@ -721,10 +754,17 @@ type TaskGroupKeys {
   """Empty falls back to the default model in settings."""
   model: String
 
-  """Empty falls back to the default system prompt in settings."""
+  """
+  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
   createdAt: DateTime
   updatedAt: DateTime
+
+  """
+  Use this task's system prompt in place of the settings' and the profile's rather than after them. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: Boolean
 
   """
   A disabled task is never started by a trigger, and can still be run by hand.
@@ -954,8 +994,15 @@ type Step {
   """Empty falls back to the task's model, then to settings."""
   model: String!
 
-  """Empty falls back to the task's system prompt, then to settings."""
+  """
+  Added after the task's system prompt and the ones under it, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String!
+
+  """
+  Use this step's system prompt in place of the task's, the profile's and the settings' rather than after them. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: Boolean!
 
   """How much of the run so far this step is shown before its own prompt."""
   context: StepsContextEnum!
@@ -1043,7 +1090,9 @@ type StepMinAggregate {
   """Empty falls back to the task's model, then to settings."""
   model: String
 
-  """Empty falls back to the task's system prompt, then to settings."""
+  """
+  Added after the task's system prompt and the ones under it, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
 
   """How much of the run so far this step is shown before its own prompt."""
@@ -1086,7 +1135,9 @@ type StepMaxAggregate {
   """Empty falls back to the task's model, then to settings."""
   model: String
 
-  """Empty falls back to the task's system prompt, then to settings."""
+  """
+  Added after the task's system prompt and the ones under it, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
 
   """How much of the run so far this step is shown before its own prompt."""
@@ -1106,6 +1157,7 @@ type StepCountNonNullAggregate {
   cases: Int!
   model: Int!
   systemPrompt: Int!
+  replaceSystemPrompt: Int!
   context: Int!
   enabled: Int!
   createdAt: Int!
@@ -1175,12 +1227,19 @@ type StepGroupKeys {
   """Empty falls back to the task's model, then to settings."""
   model: String
 
-  """Empty falls back to the task's system prompt, then to settings."""
+  """
+  Added after the task's system prompt and the ones under it, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
 
   """How much of the run so far this step is shown before its own prompt."""
   context: StepsContextEnum
   createdAt: DateTime
+
+  """
+  Use this step's system prompt in place of the task's, the profile's and the settings' rather than after them. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: Boolean
 
   """A disabled step is passed over, and leaves a `skipped` row in the run."""
   enabled: Boolean
@@ -2467,7 +2526,7 @@ type Setting {
   model: String!
 
   """
-  What every run is told before its prompt, unless the task overrides it.
+  What every run is told before its prompt. A profile, a task and a step add to it unless one is set to replace it.
   """
   systemPrompt: String!
 
@@ -2620,7 +2679,7 @@ type SettingMinAggregate {
   model: String
 
   """
-  What every run is told before its prompt, unless the task overrides it.
+  What every run is told before its prompt. A profile, a task and a step add to it unless one is set to replace it.
   """
   systemPrompt: String
 
@@ -2693,7 +2752,7 @@ type SettingMaxAggregate {
   model: String
 
   """
-  What every run is told before its prompt, unless the task overrides it.
+  What every run is told before its prompt. A profile, a task and a step add to it unless one is set to replace it.
   """
   systemPrompt: String
 
@@ -2821,7 +2880,7 @@ type SettingGroupKeys {
   model: String
 
   """
-  What every run is told before its prompt, unless the task overrides it.
+  What every run is told before its prompt. A profile, a task and a step add to it unless one is set to replace it.
   """
   systemPrompt: String
 
@@ -2916,8 +2975,15 @@ input CreateAgentInput {
   """Empty falls back to the server's default model."""
   model: String
 
-  """Empty falls back to the server's default system prompt."""
+  """
+  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
+
+  """
+  Use this profile's system prompt in place of the server's rather than after it. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: Boolean
 
   """
   Ceiling on one reply. `-1` inherits the server default; `0` is not a ceiling.
@@ -2995,8 +3061,15 @@ input UpdateAgentInput {
   """Empty falls back to the server's default model."""
   model: String
 
-  """Empty falls back to the server's default system prompt."""
+  """
+  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
+
+  """
+  Use this profile's system prompt in place of the server's rather than after it. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: Boolean
 
   """
   Ceiling on one reply. `-1` inherits the server default; `0` is not a ceiling.
@@ -3083,8 +3156,15 @@ input AgentFilters {
   """Empty falls back to the server's default model."""
   model: StringFilter
 
-  """Empty falls back to the server's default system prompt."""
+  """
+  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: StringFilter
+
+  """
+  Use this profile's system prompt in place of the server's rather than after it. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: BooleanFilter
 
   """
   Ceiling on one reply. `-1` inherits the server default; `0` is not a ceiling.
@@ -3225,6 +3305,35 @@ input StringFilter {
 
   """Negates the nested operators"""
   NOT: StringFilter
+}
+
+input BooleanFilter {
+  """Equal to"""
+  eq: Boolean
+
+  """Not equal to"""
+  ne: Boolean
+
+  """Matches any one of these values (SQL `IN`)"""
+  inArray: [Boolean!]
+
+  """Matches none of these values (SQL `NOT IN`)"""
+  notInArray: [Boolean!]
+
+  """When true, matches rows where the column is NULL"""
+  isNull: Boolean
+
+  """When true, matches rows where the column is not NULL"""
+  isNotNull: Boolean
+
+  """At least one branch matches; ANDed with any sibling operators"""
+  OR: [BooleanFilter!]
+
+  """Every branch matches"""
+  AND: [BooleanFilter!]
+
+  """Negates the nested operators"""
+  NOT: BooleanFilter
 }
 
 input IntFilter {
@@ -3583,6 +3692,7 @@ input AgentOrderBy {
   baseUrl: InnerOrder
   model: InnerOrder
   systemPrompt: InnerOrder
+  replaceSystemPrompt: InnerOrder
   maxTokens: InnerOrder
   temperature: InnerOrder
   maxToolIterations: InnerOrder
@@ -3697,6 +3807,7 @@ input AgentCountNonNullHaving {
   baseUrl: AggregateNumberFilter
   model: AggregateNumberFilter
   systemPrompt: AggregateNumberFilter
+  replaceSystemPrompt: AggregateNumberFilter
   maxTokens: AggregateNumberFilter
   temperature: AggregateNumberFilter
   maxToolIterations: AggregateNumberFilter
@@ -3754,8 +3865,15 @@ input CreateTaskInput {
   """Empty falls back to the default model in settings."""
   model: String
 
-  """Empty falls back to the default system prompt in settings."""
+  """
+  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
+
+  """
+  Use this task's system prompt in place of the settings' and the profile's rather than after them. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: Boolean
 
   """
   A disabled task is never started by a trigger, and can still be run by hand.
@@ -3784,8 +3902,15 @@ input UpdateTaskInput {
   """Empty falls back to the default model in settings."""
   model: String
 
-  """Empty falls back to the default system prompt in settings."""
+  """
+  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
+
+  """
+  Use this task's system prompt in place of the settings' and the profile's rather than after them. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: Boolean
 
   """
   A disabled task is never started by a trigger, and can still be run by hand.
@@ -3823,8 +3948,15 @@ input TaskFilters {
   """Empty falls back to the default model in settings."""
   model: StringFilter
 
-  """Empty falls back to the default system prompt in settings."""
+  """
+  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: StringFilter
+
+  """
+  Use this task's system prompt in place of the settings' and the profile's rather than after them. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: BooleanFilter
 
   """
   A disabled task is never started by a trigger, and can still be run by hand.
@@ -3847,35 +3979,6 @@ input TaskFilters {
 
   """Negates the nested filters"""
   NOT: TaskFilters
-}
-
-input BooleanFilter {
-  """Equal to"""
-  eq: Boolean
-
-  """Not equal to"""
-  ne: Boolean
-
-  """Matches any one of these values (SQL `IN`)"""
-  inArray: [Boolean!]
-
-  """Matches none of these values (SQL `NOT IN`)"""
-  notInArray: [Boolean!]
-
-  """When true, matches rows where the column is NULL"""
-  isNull: Boolean
-
-  """When true, matches rows where the column is not NULL"""
-  isNotNull: Boolean
-
-  """At least one branch matches; ANDed with any sibling operators"""
-  OR: [BooleanFilter!]
-
-  """Every branch matches"""
-  AND: [BooleanFilter!]
-
-  """Negates the nested operators"""
-  NOT: BooleanFilter
 }
 
 input TriggerListRelationFilter {
@@ -3918,6 +4021,7 @@ input TaskOrderBy {
   agentId: InnerOrder
   model: InnerOrder
   systemPrompt: InnerOrder
+  replaceSystemPrompt: InnerOrder
   enabled: InnerOrder
   createdAt: InnerOrder
   updatedAt: InnerOrder
@@ -3941,6 +4045,7 @@ input TaskCountNonNullHaving {
   agentId: AggregateNumberFilter
   model: AggregateNumberFilter
   systemPrompt: AggregateNumberFilter
+  replaceSystemPrompt: AggregateNumberFilter
   enabled: AggregateNumberFilter
   createdAt: AggregateNumberFilter
   updatedAt: AggregateNumberFilter
@@ -4178,8 +4283,15 @@ input CreateStepInput {
   """Empty falls back to the task's model, then to settings."""
   model: String
 
-  """Empty falls back to the task's system prompt, then to settings."""
+  """
+  Added after the task's system prompt and the ones under it, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
+
+  """
+  Use this step's system prompt in place of the task's, the profile's and the settings' rather than after them. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: Boolean
 
   """How much of the run so far this step is shown before its own prompt."""
   context: StepsContextEnum
@@ -4229,8 +4341,15 @@ input UpdateStepInput {
   """Empty falls back to the task's model, then to settings."""
   model: String
 
-  """Empty falls back to the task's system prompt, then to settings."""
+  """
+  Added after the task's system prompt and the ones under it, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: String
+
+  """
+  Use this step's system prompt in place of the task's, the profile's and the settings' rather than after them. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: Boolean
 
   """How much of the run so far this step is shown before its own prompt."""
   context: StepsContextEnum
@@ -4289,8 +4408,15 @@ input StepFilters {
   """Empty falls back to the task's model, then to settings."""
   model: StringFilter
 
-  """Empty falls back to the task's system prompt, then to settings."""
+  """
+  Added after the task's system prompt and the ones under it, unless `replaceSystemPrompt` is on. Empty adds nothing.
+  """
   systemPrompt: StringFilter
+
+  """
+  Use this step's system prompt in place of the task's, the profile's and the settings' rather than after them. Does nothing while the prompt is empty.
+  """
+  replaceSystemPrompt: BooleanFilter
 
   """How much of the run so far this step is shown before its own prompt."""
   context: StepsContextEnumFilter
@@ -4382,6 +4508,7 @@ input StepOrderBy {
   cases: InnerOrder
   model: InnerOrder
   systemPrompt: InnerOrder
+  replaceSystemPrompt: InnerOrder
   context: InnerOrder
   enabled: InnerOrder
   createdAt: InnerOrder
@@ -4430,6 +4557,7 @@ input StepCountNonNullHaving {
   cases: AggregateNumberFilter
   model: AggregateNumberFilter
   systemPrompt: AggregateNumberFilter
+  replaceSystemPrompt: AggregateNumberFilter
   context: AggregateNumberFilter
   enabled: AggregateNumberFilter
   createdAt: AggregateNumberFilter
@@ -5399,7 +5527,7 @@ input UpdateSettingInput {
   model: String
 
   """
-  What every run is told before its prompt, unless the task overrides it.
+  What every run is told before its prompt. A profile, a task and a step add to it unless one is set to replace it.
   """
   systemPrompt: String
 
@@ -5496,7 +5624,7 @@ input SettingFilters {
   model: StringFilter
 
   """
-  What every run is told before its prompt, unless the task overrides it.
+  What every run is told before its prompt. A profile, a task and a step add to it unless one is set to replace it.
   """
   systemPrompt: StringFilter
 
@@ -6173,6 +6301,7 @@ enum AgentDistinctColumn {
   baseUrl
   model
   systemPrompt
+  replaceSystemPrompt
   maxTokens
   temperature
   maxToolIterations
@@ -6197,6 +6326,7 @@ enum AgentGroupByColumn {
   baseUrl
   model
   systemPrompt
+  replaceSystemPrompt
   maxTokens
   temperature
   maxToolIterations
@@ -6220,6 +6350,7 @@ enum TaskGroupByColumn {
   agentId
   model
   systemPrompt
+  replaceSystemPrompt
   enabled
   createdAt
   updatedAt
@@ -6249,6 +6380,7 @@ enum StepGroupByColumn {
   prompt
   model
   systemPrompt
+  replaceSystemPrompt
   context
   enabled
   createdAt
@@ -6450,6 +6582,7 @@ type AgentSpecProfile {
   baseUrl: String!
   model: String!
   systemPrompt: String!
+  replaceSystemPrompt: Boolean!
   maxTokens: Int!
   temperature: Float!
   maxToolIterations: Int!
@@ -6872,6 +7005,11 @@ input StepInput {
   """Empty falls back to the task's, then Settings'."""
   model: String
   systemPrompt: String
+
+  """
+  Use this step's system prompt in place of the task's and the ones under it, rather than after them. Off (default) adds.
+  """
+  replaceSystemPrompt: Boolean
 
   """
   How much of the run so far this step is shown before its own prompt: all (default) | previous | none. Ignored where the prompt places `{{previous}}` or `{{steps.<name>}}` itself.

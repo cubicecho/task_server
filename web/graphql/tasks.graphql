@@ -5,6 +5,7 @@ fragment TaskFields on Task {
   agentId
   model
   systemPrompt
+  replaceSystemPrompt
   enabled
   triggers(orderBy: { createdAt: { direction: asc, priority: 1 } }) {
     id
@@ -38,6 +39,7 @@ fragment StepFields on Step {
   cases
   model
   systemPrompt
+  replaceSystemPrompt
   context
   enabled
 }

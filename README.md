@@ -32,9 +32,11 @@ instead of the UI.
 
 ## The model
 
-- **task** — a name, a prompt, and optional per-task model and system prompt overrides. The
-  prompt is the first thing that runs; anything after it is the task's flow.
-- **step** — one node of that flow: its own prompt, optional model and system prompt, and how
+- **task** — a name, a prompt, an optional model of its own and a system prompt that adds to
+  the settings' (or replaces it, with **Replace the prompts below**). The prompt is the first
+  thing that runs; anything after it is the task's flow.
+- **step** — one node of that flow: its own prompt, optional model, a system prompt that adds
+  to the task's (or replaces every layer below it), and how
   much of the run so far it is shown. A `decision` step also carries the cases it may choose
   between, and the steps that hang under each of them. See **Flows**.
 - **trigger** — what starts a task. `kind: cron` fires on a schedule; `kind: event` fires when
@@ -56,9 +58,10 @@ instead of the UI.
   offers prompt templates puts them behind a picker next to every prompt box — see
   **MCP prompts**.
 - **agent profile** — a named set of overrides for that settings row, which a task can be
-  pointed at: its own endpoint and key, model, system prompt, ceilings, and which MCP servers a
-  run on it may reach. Everything left blank comes from settings, so a server with no profiles
-  runs exactly as one that never had them. See **Agent profiles**.
+  pointed at: its own endpoint and key, model, ceilings, and which MCP servers a run on it may
+  reach, plus a system prompt that adds to the settings' one. Everything left blank comes from
+  settings, so a server with no profiles runs exactly as one that never had them. See **Agent
+  profiles**.
 - **settings** — a single row: base URL, key, default model and system prompt, token and
   temperature limits, the cap on tool iterations per run, how MCP tools are discovered and
   called, and whether the model's thinking is sent back to it (see below).
@@ -80,14 +83,17 @@ them: `""` for a text column, `-1` for a number — zero retries, zero seconds o
 tokens all mean something — and the word `inherit` for tool discovery. The form on the **Agents**
 page shows an inherited number as an empty box.
 
-The one column that is not a plain override is the key. A profile that names a `baseUrl` of its
-own never inherits the server's API key or `$OPENAI_API_KEY`: a credential issued for one
-endpoint has no business being posted to another, and "I pointed a task at a friend's server and
-it sent my OpenAI key" is not a mistake worth being able to make. Such a profile uses its own key
-or none, which is what a local server wants anyway. A profile on the *same* endpoint inherits the
-key like everything else — and the same endpoint is the same server, so `http://host/v1/` is
-`http://host/v1` with a slash on it, not somewhere else. The key is write-only in both places — `setAgentApiKey` writes it, and
-it is excluded from the `Agent` type, so it cannot be read back out of the API.
+Two columns are not plain overrides. The system prompt is added after the settings' one, unless
+**Replace the prompts below** is on beside it.
+
+The other is the key. A profile that names a `baseUrl` of its own never inherits the server's
+API key or `$OPENAI_API_KEY`: a credential issued for one endpoint has no business being posted
+to another, and "I pointed a task at a friend's server and it sent my OpenAI key" is not a
+mistake worth being able to make. Such a profile uses its own key or none, which is what a local
+server wants anyway. A profile on the *same* endpoint inherits the key like everything else —
+and the same endpoint is the same server, so `http://host/v1/` is `http://host/v1` with a slash
+on it, not somewhere else. The key is write-only in both places — `setAgentApiKey` writes it,
+and it is excluded from the `Agent` type, so it cannot be read back out of the API.
 
 `mcpServerIds` is which MCP servers a run on the profile may reach, and an empty or absent list is
 every enabled server. It is a scope, not a listing: a tool outside it is refused by
@@ -111,7 +117,9 @@ it:
   tool discovery, the tool-picking model and the compaction model.
 - **MCP servers left empty reach nothing**, not every server, as they would on a plain model. A
   server picked here is handed to the agent as one of this server's own tools, run here.
-- The system prompt, temperature and max tokens are sent as for any step.
+- The temperature and max tokens are sent as for any step. The system prompt is sent in two
+  parts: the settings' and the profile's as the leading system message (the agent's `host`
+  part), and the task's and the step's as a `task` part under `agent_core.prompt`.
 - The agent's own tool calls are listed on the step, and the step shows the router's run id,
   which `GET /runs/<id>` on the router reads in full.
 - A decision answered in prose is read back on the settings' own endpoint.

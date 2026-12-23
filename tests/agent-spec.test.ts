@@ -170,7 +170,8 @@ test("a column left to inherit is a field the document does not have", async () 
     endpoint: { baseUrl: "http://local:11434/v1", requestTimeoutSeconds: 0 },
     // The column's `tool_loop` leaves in agent-core's spelling, which is the format's.
     model: { model: "big", maxTokens: 0, temperature: 0, reasoningReplay: "tool-loop" },
-    prompt: [{ role: "system", name: "system", content: "Be brief." }],
+    // A profile's prompt adds to the server's unless it is set to replace it, and says which.
+    prompt: [{ role: "system", name: "system", content: "Be brief.", mode: "extend" }],
     tools: { discovery: "ondemand", maxIterations: 12 },
     retry: { maxRetries: 0 },
     tasks: { toolSelect: { model: "small" } },
@@ -293,7 +294,7 @@ const PREVIEW = `query ($document: JSON!, $createServers: [String!], $name: Stri
   agentSpecPreview(document: $document, createServers: $createServers, name: $name) {
     refusals warnings dropped
     agent {
-      name description baseUrl model systemPrompt maxTokens temperature maxToolIterations
+      name description baseUrl model systemPrompt replaceSystemPrompt maxTokens temperature maxToolIterations
       toolDiscovery toolSelectModel toolExecution reasoningReplay serverInstructions
       requestTimeoutSeconds maxRetries
     }
@@ -415,6 +416,7 @@ test("every inherit sentinel survives the trip, and so does every zero", async (
     baseUrl: "",
     model: "",
     systemPrompt: "",
+    replaceSystemPrompt: false,
     maxTokens: -1,
     temperature: -1,
     maxToolIterations: -1,
@@ -469,6 +471,13 @@ test("every inherit sentinel survives the trip, and so does every zero", async (
     const { back } = await trip({ [column]: value });
     expect(columns(back), column).toEqual({ ...sentinels, apiKey: "", [column]: value });
   }
+
+  // A prompt that replaces the server's leaves saying so, and arrives replacing it.
+  const replacing = await trip({ systemPrompt: "Be brief.", replaceSystemPrompt: true });
+  expect(replacing.spec.prompt).toEqual([
+    { role: "system", name: "system", content: "Be brief.", mode: "replace" },
+  ]);
+  expect(replacing.back.replaceSystemPrompt).toBe(true);
 
   // `toolDiscovery` has two answers that are not inherit.
   const ondemand = await trip({ toolDiscovery: "ondemand" });
@@ -899,7 +908,6 @@ test("what a profile has no column for is listed, not lost quietly", async () =>
     "tasks.toolSelect.maxTokens",
     "prompt[0].name",
     "prompt[1].role",
-    "prompt[1].mode",
     "prompt[1].allowedModes",
     "model.maxTokens",
   ]);
@@ -907,6 +915,8 @@ test("what a profile has no column for is listed, not lost quietly", async () =>
     name: "Wide",
     model: "big",
     systemPrompt: "You are careful.\n\nCite.",
+    // The first part has no mode, so it overwrites: one part that does not add is a replace.
+    replaceSystemPrompt: true,
     maxTokens: -1,
     toolDiscovery: "inherit",
     toolSelectModel: "small",
@@ -942,9 +952,10 @@ test("a version 1 document is upgraded on import, and what it lost is a warning"
   const { id, errors } = await importSpec(document);
   expect(errors).toEqual([]);
   const [row] = (await written()).agents.filter((each) => each.id === id);
-  expect(row).toMatchObject({ name: "Old", systemPrompt: "Be brief." });
+  // A part with no mode overwrote the server's, which is what replacing it says now.
+  expect(row).toMatchObject({ name: "Old", systemPrompt: "Be brief.", replaceSystemPrompt: true });
   expect((await exported(row.id)).prompt).toEqual([
-    { role: "system", name: "system", content: "Be brief." },
+    { role: "system", name: "system", content: "Be brief.", mode: "replace" },
   ]);
 });
 

@@ -419,6 +419,21 @@ is inherit, and the sentinel differs by column because zero is a real answer for
 `""` for text, `-1` for a number, the word `inherit` for `toolDiscovery`, `toolExecution`,
 `reasoningReplay` and `serverInstructions` — the last a boolean in settings, and `on`/`off` here.
 
+**A step's system prompt is layers that add up.** Settings, then the profile, then the task,
+then the step: each adds after the ones below it unless its `replaceSystemPrompt` is on, and a
+blank one is no layer, its switch included, so a switch left on over an emptied box cannot send
+a step no system prompt. The profile's layer is the resolver's — `agentLayer` writes its `system`
+part with `mode: "extend"`, or `replace` with the switch on, and that mode is what an exported
+spec carries; an imported part with no mode overwrites in place, which is what every export
+before this said, so it arrives replacing. The task's and the step's are stacked by
+`stackSystemPrompt` in `server/runner/system-prompt.ts`, after which `flow.ts` puts the untrusted
+preface and a decision's instruction, so no layer can replace them. The task's own first step is
+no step: its layer is the task's, once. The two halves stay apart as far as `runAgent`, which
+joins them for a plain model and, on an ai-router agent, sends the host half as the leading
+system message and the task half as an `agent_core.prompt` part named `task`. Every row that
+had a prompt when the column arrived was migrated to replace, so the upgrade changed no running
+task's prompt; a new row adds.
+
 `reasoningReplay` is agent-core's own `model.reasoningReplay` — which of the model's replies
 carry its thinking back to it — and is laid over by the resolver like any spec field. The one
 wrinkle is a spelling: agent-core's `tool-loop` is `tool_loop` in both columns, because a GraphQL
@@ -434,15 +449,15 @@ under this server's own extension, `extensions["com.cubicecho.task-server"]` (`S
 every reader where an unknown key under `tools` would be dropped on the way back in. The import
 reads that one extension and drops every other, as before.
 
-The key is the one column that is not a plain override. A profile naming a `baseUrl` of its own
-never inherits `settings.apiKey` or `$OPENAI_API_KEY` — it uses its own key or `NO_KEY`,
-agent-core's constant for "there is no key here, do not fall through to the environment".
-A credential issued for one endpoint has no business being posted to another. A profile on the
-*same* endpoint inherits it like anything else. The rule is agent-core's `resolveApiKey`, and
-"same" is `normalizeBaseUrl`'s: a trailing slash, the host's case and a default port are the one
-server a key was issued for, and a path in another case is not. agent-core caches a client per endpoint for the
-same reason: two profiles on two servers would otherwise evict each other's connection pool on
-every request.
+Beside the system prompt, the key is the one column that is not a plain override. A profile naming
+a `baseUrl` of its own never inherits `settings.apiKey` or `$OPENAI_API_KEY` — it uses its own key
+or `NO_KEY`, agent-core's constant for "there is no key here, do not fall through to the
+environment". A credential issued for one endpoint has no business being posted to another. A
+profile on the *same* endpoint inherits it like anything else. The rule is agent-core's
+`resolveApiKey`, and "same" is `normalizeBaseUrl`'s: a trailing slash, the host's case and a
+default port are the one server a key was issued for, and a path in another case is not.
+agent-core caches a client per endpoint for the same reason: two profiles on two servers would
+otherwise evict each other's connection pool on every request.
 
 `mcpServerIds` is a jsonb array rather than a join table — there is nothing to say about the
 pairing, it is written whole with its row, and a table would generate CRUD, permissions and
@@ -465,7 +480,8 @@ min-agent's until agent-core reads it
 `runAgent` then runs the loop under `remoteAgent: true`. The agent keeps its own tools,
 compaction, pruning, tool loading and context window, so no preselection, compaction model or
 window lookup is asked of an endpoint that serves agents and no plain model. The sampling and the
-system prompt are sent as for any step: the system prompt becomes the agent's `host` prompt part.
+system prompt are sent as for any step: the settings' and the profile's prompt becomes the
+agent's `host` prompt part, and the task's and the step's an app part, `task`, after it.
 
 Such a run reaches only the MCP servers its profile names, and **none where it names none** —
 the one place an empty `mcpServerIds` is not every server, since every server this one dials
