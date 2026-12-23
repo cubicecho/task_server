@@ -10,6 +10,9 @@
  * here may import anything.
  */
 
+/** A UTC day in milliseconds. */
+const MS_PER_DAY = 86_400_000;
+
 const SHAPE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**
@@ -38,7 +41,7 @@ export function isRunDate(value: string): boolean {
 export function daysThrough(from: string, to: string): string[] {
   const days: string[] = [];
   const end = Date.parse(`${to}T00:00:00Z`);
-  for (let at = Date.parse(`${from}T00:00:00Z`); at <= end; at += 86_400_000) {
+  for (let at = Date.parse(`${from}T00:00:00Z`); at <= end; at += MS_PER_DAY) {
     days.push(new Date(at).toISOString().slice(0, 10));
   }
   return days;
@@ -49,9 +52,10 @@ export function daysThrough(from: string, to: string): string[] {
  *
  * @param day - A {@link isRunDate} day.
  * @param count - How many days to move by.
+ * @returns The day moved to, `YYYY-MM-DD`.
  */
 export function addDays(day: string, count: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
+  return new Date(Date.parse(`${day}T00:00:00Z`) + count * MS_PER_DAY).toISOString().slice(0, 10);
 }
 
 /**

@@ -7,8 +7,12 @@ const MAX_PERIOD_DAYS = 366;
 export const NOT_A_DAY = "A day, as YYYY-MM-DD.";
 
 /**
- * What is wrong with a past period from `from` through `through`, if anything, as the message
- * under the second box. A `from` that is no day is that box's own to report.
+ * What is wrong with a past period, if anything. A `from` that is no day is that box's own to
+ * report.
+ *
+ * @param from - What the first box holds.
+ * @param through - What the second box holds, the period's last day.
+ * @returns The message under the second box, or undefined when the period can be asked for.
  */
 export function periodProblem(from: string, through: string): string | undefined {
   if (!isRunDate(through)) {

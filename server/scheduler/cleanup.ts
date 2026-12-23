@@ -11,9 +11,10 @@ let timer: NodeJS.Timeout | undefined;
 
 /**
  * The moment runs are kept from: one that started earlier is deleted by {@link prune}, or
- * already has been. Undefined when every run is kept.
+ * already has been.
  *
  * @param now - The moment the retention setting counts back from.
+ * @returns The cutoff, or undefined when every run is kept.
  */
 export async function retentionCutoff(now: Date): Promise<Date | undefined> {
   const { runRetentionDays } = await loadSettings();
