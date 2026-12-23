@@ -414,10 +414,11 @@ the firing and not by the date. The period may end on today in the zone furthest
 browser or a trigger can be a day ahead of the server; `runMissedRuns` takes days up to the later
 of the server's today and today in the task's cron triggers' zones. A day that began before
 `retentionCutoff` is not checked, and `checkedFrom` says where checking began.
-`runMissedRuns(taskId, days)` queues the days it is given rather than a range, because `backfillTask` over the same range would also queue the days that ran
-and failed; it re-checks them under a lock on the task's row, so a stale list or a double press
-queues a day once. Range checks, the schedule lookup and the insert are `backfill.ts`'s. Neither
-is in `TOOLS`. `tests/missed-runs.test.ts` holds the rules.
+`runMissedRuns(taskId, days)` queues the days it is given rather than a range, because
+`backfillTask` over the same range would also queue the days that ran and failed; it re-checks
+them under a lock on the task's row, so a stale list or a double press queues a day once. Range
+checks, the schedule lookup and the insert are `backfill.ts`'s. Neither is in `TOOLS`.
+`tests/missed-runs.test.ts` holds the rules.
 
 **An agent profile is a settings row, not a second config.** A task may name one
 (`tasks.agentId`, null for the settings row, which is every task until somebody makes a profile),

@@ -23,8 +23,7 @@ export interface FiringWindow {
  * @param cron - A valid expression (five or six fields).
  * @param timezone - An IANA zone, or empty for the process's own.
  * @param days - `YYYY-MM-DD` days, in the order they are wanted back.
- * @param [window] - Counts only the firings inside it, so a day it covers in part is in only
- *   when the expression fires during that part.
+ * @param [window] - Counts only the firings inside it, on a day it covers in part as well.
  * @returns The days the expression fires on, in the order given.
  */
 export function firingDays(

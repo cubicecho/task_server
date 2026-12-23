@@ -77,7 +77,11 @@ export function useBackfillTask() {
   });
 }
 
-/** Queues the missed days a person was shown, and says how many were. */
+/**
+ * Queues the missed days a person was shown, and says how many were.
+ *
+ * @returns The mutation, which takes the task, its days and whether they may run side by side.
+ */
 export function useRunMissedRuns() {
   const toast = useToast();
   const refresh = useRefreshRuns();

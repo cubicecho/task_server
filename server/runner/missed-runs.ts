@@ -44,10 +44,7 @@ export interface QueuedMissedRuns {
 }
 
 /**
- * Lists the days in a period that a task should have run on and did not, writing nothing. A day
- * is missed when an enabled cron trigger, read as it is now, was due on it between the trigger's
- * creation and now, and the task has no run for it but `skipped` ones. A day that began before
- * the retention cutoff is not checked: its run may have been deleted.
+ * Lists the days in a period that a task should have run on and did not, writing nothing.
  *
  * @param taskId - The task to check.
  * @param from - The first day, `YYYY-MM-DD`.
@@ -55,6 +52,11 @@ export interface QueuedMissedRuns {
  * @param [now] - The moment firings have to have come by.
  * @returns The missed days, and where checking began.
  * @throws {@link BackfillRefusedError} For a range or a task a backfill would refuse.
+ *
+ * @remarks
+ * A day is missed when an enabled cron trigger, read as it is now, was due on it between the
+ * trigger's creation and now, and the task has no run for it but `skipped` ones. A day that began
+ * before the retention cutoff is not checked: its run may have been deleted.
  */
 export async function findMissedRuns(
   taskId: string,
@@ -83,16 +85,19 @@ export async function findMissedRuns(
 }
 
 /**
- * Queues one hand-started run for each of `days`, and for no other day. A day that has gained a
- * run since it was listed is left out. The task's row is locked while the days are checked and
- * written, so two requests for the same days queue them once.
+ * Queues one hand-started run for each of `days`, and for no other day.
  *
  * @param request - The task, the days, and whether they may run side by side.
- * @param [now] - The moment the days have to have begun by, on the server's clock or in the zone
- *   of one of the task's enabled cron triggers.
+ * @param [now] - The moment the days have to have begun by.
  * @returns The runs queued, and the days left out.
- * @throws {@link BackfillRefusedError} For a day that is not one or is still ahead, for too many
- *   days, or for no such task.
+ * @throws {@link BackfillRefusedError} `BAD_RUN_DATE` if a day is not a real one.
+ * @throws {@link BackfillRefusedError} `BAD_RANGE` if a day is still ahead, or there are too many.
+ * @throws {@link BackfillRefusedError} `NOT_FOUND` if no task has that id.
+ *
+ * @remarks
+ * A day has begun once it has on the server's clock or in the zone of one of the task's enabled
+ * cron triggers. A day that has gained a run since it was listed is left out. The task's row is
+ * locked while the days are checked and written, so two requests for the same days queue them once.
  */
 export async function runMissedRuns(
   { taskId, days, parallel }: MissedRunsRequest,
@@ -137,11 +142,16 @@ async function latestToday(taskId: string, now: Date): Promise<string> {
 }
 
 /**
- * Which of `days` the task has a run for, in any status but `skipped`. A row with no `runDate`
- * stands for the day it started, in its trigger's timezone when it still has a trigger.
+ * Which of `days` the task has a run for, in any status but `skipped`.
  *
  * @param reader - The database, or the transaction to read in.
+ * @param taskId - The task whose runs to read.
  * @param days - `YYYY-MM-DD` days, in any order.
+ * @returns The days with a run. May hold a day just outside `days`, from a row with no `runDate`.
+ *
+ * @remarks
+ * A row with no `runDate` stands for the day it started, in its trigger's timezone when it still
+ * has a trigger.
  */
 async function daysWithRun(
   reader: Pick<typeof db, "select">,

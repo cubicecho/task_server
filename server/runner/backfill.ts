@@ -114,7 +114,8 @@ export async function backfillTask({
  * @param to - The last day, included.
  * @param today - The latest day the range may end on, `YYYY-MM-DD`.
  * @returns The days, oldest first.
- * @throws {@link BackfillRefusedError} `BAD_RUN_DATE` or `BAD_RANGE`.
+ * @throws {@link BackfillRefusedError} `BAD_RUN_DATE` if either end is not a real day.
+ * @throws {@link BackfillRefusedError} `BAD_RANGE` if it is reversed, too long or ends too late.
  */
 export function passedDays(from: string, to: string, today: string): string[] {
   requirePassedDays([from, to], today);
@@ -134,7 +135,8 @@ export function passedDays(from: string, to: string, today: string): string[] {
  *
  * @param days - The days to check.
  * @param today - The latest day allowed, `YYYY-MM-DD`. The caller says whose clock it is read on.
- * @throws {@link BackfillRefusedError} `BAD_RUN_DATE` or `BAD_RANGE`.
+ * @throws {@link BackfillRefusedError} `BAD_RUN_DATE` if a day is not a real one.
+ * @throws {@link BackfillRefusedError} `BAD_RANGE` if a day is after `today`.
  */
 export function requirePassedDays(days: string[], today: string): void {
   for (const day of days) {
@@ -157,7 +159,7 @@ export function requirePassedDays(days: string[], today: string): void {
  * Refuses more days than one request covers.
  *
  * @param count - How many days were asked for.
- * @throws {@link BackfillRefusedError} `BAD_RANGE`.
+ * @throws {@link BackfillRefusedError} `BAD_RANGE` if `count` is over {@link MAX_BACKFILL_DAYS}.
  */
 export function requireDayCount(count: number): void {
   if (count > MAX_BACKFILL_DAYS) {
@@ -173,8 +175,8 @@ export function requireDayCount(count: number): void {
  *
  * @param taskId - The task whose schedule to read.
  * @returns At least one trigger, each with a cron expression.
- * @throws {@link BackfillRefusedError} `NOT_FOUND` for no such task, `NO_SCHEDULE` for a task with
- *   no such trigger.
+ * @throws {@link BackfillRefusedError} `NOT_FOUND` if no task has that id.
+ * @throws {@link BackfillRefusedError} `NO_SCHEDULE` if the task has no enabled cron trigger.
  */
 export async function scheduleOf(taskId: string): Promise<Trigger[]> {
   const [task] = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
@@ -212,18 +214,22 @@ export interface QueuedDays {
   days: string[];
   /** Why the rows are waiting, kept in `runs.error` until each one starts. */
   reason: string;
+  /** Rendered as `{{event}}` in every run. */
   payload?: unknown;
+  /** Let the days run side by side, up to the server's run limit, rather than one at a time. */
   parallel: boolean;
 }
 
 /**
- * Writes one `queued` row per day, naming no trigger, and answers with them oldest first. Each
- * `startedAt` is a millisecond after the one before, since that is the column the drain orders
- * by. The caller asks for the drain, once the rows are committed.
+ * Writes one `queued` row per day, naming no trigger.
  *
  * @param writer - The database, or the transaction the rows belong to.
  * @param request - The task, its days, and what each row says.
- * @returns The rows written, one per day.
+ * @returns The rows written, one per day, oldest first.
+ *
+ * @remarks
+ * Each `startedAt` is a millisecond after the one before, since that is the column the drain
+ * orders by. The caller asks for the drain, once the rows are committed.
  */
 export async function queueDays(
   writer: Pick<typeof db, "insert">,

@@ -32,8 +32,11 @@ interface Period {
 
 /**
  * Looks back over a period for the days a task should have run on and did not, and offers to run
- * them. Looking starts nothing. The answer stands for the period it was asked about, so editing
- * either day takes it off the screen until the next check.
+ * them.
+ *
+ * @remarks
+ * Looking starts nothing. The answer stands for the period it was asked about, so editing either
+ * day takes it off the screen until the next check.
  */
 export function MissedRunsDialog({
   task,
