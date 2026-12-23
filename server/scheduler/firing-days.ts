@@ -34,22 +34,24 @@ export function firingDays(
   window?: FiringWindow,
 ): string[] {
   const fields = parse(cron);
-  const second = fields.second[0] ?? 0;
-  const minute = fields.minute[0] ?? 0;
+  // `parse` keeps the order the expression was written in.
+  const seconds = ascending(fields.second);
+  const minutes = ascending(fields.minute);
+  const second = seconds[0] ?? 0;
+  const minute = minutes[0] ?? 0;
   // How long after an hour's first firing each of its firings comes, in milliseconds, in order.
   const offsets = window
-    ? fields.minute.flatMap((m) =>
-        fields.second.map(
-          (s) => ((m - minute) * SECONDS_PER_MINUTE + (s - second)) * MS_PER_SECOND,
-        ),
+    ? minutes.flatMap((m) =>
+        seconds.map((s) => ((m - minute) * SECONDS_PER_MINUTE + (s - second)) * MS_PER_SECOND),
       )
     : [0];
   const zone = timezone || undefined;
+  const candidates = window ? daysTouching(window, days, zone) : days;
   // `createTask` builds a task without starting it; destroying it takes it back out of
   // node-cron's registry, so a backfill leaves nothing scheduled behind it.
   const matcher = createTask(cron, () => undefined, zone ? { timezone: zone } : {});
   try {
-    return days.filter((day) =>
+    return candidates.filter((day) =>
       fields.hour.some((hour) => {
         const first = wallClock(day, hour, minute, second, zone);
         const at = window ? firstInside(first, offsets, window) : first;
@@ -66,9 +68,21 @@ export function firingDays(
  *
  * @param day - A `YYYY-MM-DD` day.
  * @param timezone - An IANA zone, or empty for the process's own.
+ * @returns The moment that day's midnight comes on the zone's wall clock.
  */
 export function startOfDay(day: string, timezone: string): Date {
   return wallClock(day, 0, 0, 0, timezone || undefined);
+}
+
+function ascending(values: number[]): number[] {
+  return [...values].sort((a, b) => a - b);
+}
+
+/** Which of `days` have any part inside `window` on the wall clock of `zone`. */
+function daysTouching(window: FiringWindow, days: string[], zone?: string): string[] {
+  const first = dayOf(window.from, zone);
+  const last = dayOf(window.until, zone);
+  return days.filter((day) => day >= first && day <= last);
 }
 
 /** The first of an hour's firings that falls inside `window`, or undefined when none does. */

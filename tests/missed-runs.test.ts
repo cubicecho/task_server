@@ -164,6 +164,20 @@ test("a day created and still running out has to have fired in between", async (
   expect(await at("2026-11-25T18:00:00Z")).toEqual([WEEK[2]]);
 });
 
+test("the minutes of an expression count in any order they are written", async () => {
+  const row = await task("minutes out of order", [
+    { cron: "30,0 9 * * *", createdAt: new Date("2026-11-24T09:10:00Z") },
+  ]);
+  const at = async (now: string) =>
+    (await missed.findMissedRuns(row.id, "2026-11-24", now.slice(0, 10), new Date(now))).days;
+
+  // Created between the 24th's two firings, so only the second is owed.
+  expect(await at("2026-11-24T09:20:00Z")).toEqual([]);
+  expect(await at("2026-11-24T12:00:00Z")).toEqual(["2026-11-24"]);
+  // The first of the 25th's two firings has come.
+  expect(await at("2026-11-25T09:10:00Z")).toEqual(["2026-11-24", "2026-11-25"]);
+});
+
 test("days older than retention keeps are left out, and the answer says where it began", async () => {
   await retention(3);
   const row = await task("retained", [{ cron: "0 9 * * *" }]);
