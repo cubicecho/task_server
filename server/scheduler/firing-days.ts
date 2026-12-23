@@ -1,6 +1,15 @@
 import { createTask, parse } from "node-cron";
 import { dayOf } from "../../shared/run-date.ts";
 
+const MS_PER_SECOND = 1000;
+const SECONDS_PER_MINUTE = 60;
+
+/** The stretch of time a firing has to fall in to count, both ends included. */
+export interface FiringWindow {
+  from: Date;
+  until: Date;
+}
+
 /**
  * Which of `days` a cron expression fires on at least once, read in `timezone` — the trigger's
  * own, or the process's when it has none, as the live schedule reads it.
@@ -14,12 +23,27 @@ import { dayOf } from "../../shared/run-date.ts";
  * @param cron - A valid expression (five or six fields).
  * @param timezone - An IANA zone, or empty for the process's own.
  * @param days - `YYYY-MM-DD` days, in the order they are wanted back.
+ * @param [window] - Counts only the firings inside it, so a day it covers in part is in only
+ *   when the expression fires during that part.
  * @returns The days the expression fires on, in the order given.
  */
-export function firingDays(cron: string, timezone: string, days: string[]): string[] {
+export function firingDays(
+  cron: string,
+  timezone: string,
+  days: string[],
+  window?: FiringWindow,
+): string[] {
   const fields = parse(cron);
   const second = fields.second[0] ?? 0;
   const minute = fields.minute[0] ?? 0;
+  // How long after an hour's first firing each of its firings comes, in milliseconds, in order.
+  const offsets = window
+    ? fields.minute.flatMap((m) =>
+        fields.second.map(
+          (s) => ((m - minute) * SECONDS_PER_MINUTE + (s - second)) * MS_PER_SECOND,
+        ),
+      )
+    : [0];
   const zone = timezone || undefined;
   // `createTask` builds a task without starting it; destroying it takes it back out of
   // node-cron's registry, so a backfill leaves nothing scheduled behind it.
@@ -27,13 +51,38 @@ export function firingDays(cron: string, timezone: string, days: string[]): stri
   try {
     return days.filter((day) =>
       fields.hour.some((hour) => {
-        const at = wallClock(day, hour, minute, second, zone);
-        return dayOf(at, zone) === day && matcher.match(at);
+        const first = wallClock(day, hour, minute, second, zone);
+        const at = window ? firstInside(first, offsets, window) : first;
+        return at !== undefined && dayOf(at, zone) === day && matcher.match(at);
       }),
     );
   } finally {
     void matcher.destroy();
   }
+}
+
+/**
+ * The first moment of `day` in `timezone`.
+ *
+ * @param day - A `YYYY-MM-DD` day.
+ * @param timezone - An IANA zone, or empty for the process's own.
+ */
+export function startOfDay(day: string, timezone: string): Date {
+  return wallClock(day, 0, 0, 0, timezone || undefined);
+}
+
+/** The first of an hour's firings that falls inside `window`, or undefined when none does. */
+function firstInside(first: Date, offsets: number[], window: FiringWindow): Date | undefined {
+  const start = first.getTime();
+  const from = window.from.getTime();
+  const until = window.until.getTime();
+  const isOutside = start > until || start + (offsets.at(-1) ?? 0) < from;
+  if (isOutside) {
+    return undefined;
+  }
+  const offset = offsets.find((ms) => start + ms >= from);
+  const isInside = offset !== undefined && start + offset <= until;
+  return isInside ? new Date(start + offset) : undefined;
 }
 
 /** The moment `day` at `hour:minute:second` on the wall clock of `zone`. */

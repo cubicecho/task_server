@@ -10,6 +10,20 @@ const INTERVAL_MS = 60 * 60 * 1000;
 let timer: NodeJS.Timeout | undefined;
 
 /**
+ * The moment runs are kept from: one that started earlier is deleted by {@link prune}, or
+ * already has been. Undefined when every run is kept.
+ *
+ * @param now - The moment the retention setting counts back from.
+ */
+export async function retentionCutoff(now: Date): Promise<Date | undefined> {
+  const { runRetentionDays } = await loadSettings();
+  if (runRetentionDays <= 0) {
+    return undefined;
+  }
+  return new Date(now.getTime() - runRetentionDays * 24 * 60 * 60 * 1000);
+}
+
+/**
  * Deletes runs older than the retention setting, and answers with how many went.
  *
  * `runRetentionDays` of zero — the default — keeps everything, which is the right default for a
@@ -26,12 +40,11 @@ let timer: NodeJS.Timeout | undefined;
  * not, being on the other end of the foreign key.
  */
 export async function prune(): Promise<number> {
-  const { runRetentionDays } = await loadSettings();
-  if (runRetentionDays <= 0) {
+  const cutoff = await retentionCutoff(new Date());
+  if (!cutoff) {
     return 0;
   }
 
-  const cutoff = new Date(Date.now() - runRetentionDays * 24 * 60 * 60 * 1000);
   const gone = await db
     .delete(runs)
     .where(and(lt(runs.startedAt, cutoff), notInArray(runs.status, ["running", "queued"])))
@@ -41,7 +54,7 @@ export async function prune(): Promise<number> {
   // and a memory server keeping a year of runs would otherwise keep them past this window.
   runsDeleted(gone.map((row) => row.id));
   if (gone.length) {
-    console.log(`[cleanup] removed ${gone.length} run(s) older than ${runRetentionDays}d`);
+    console.log(`[cleanup] removed ${gone.length} run(s) started before ${cutoff.toISOString()}`);
   }
   return gone.length;
 }

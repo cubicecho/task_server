@@ -6275,6 +6275,11 @@ type Query {
   ): McpResource!
 
   """
+  The days from `from` through `to` (both `YYYY-MM-DD`, at most 366 days, ending no later than today) that one of the task's enabled cron triggers was due on and that have no run, or only `skipped` ones. Starts nothing: hand the days to `runMissedRuns` for that. A run started by hand for a day counts, and so does one that failed. The triggers are read as they are now, each in its own timezone and from when it was created. A task with no enabled cron trigger is refused (`NO_SCHEDULE`).
+  """
+  missedRuns(taskId: String!, from: String!, to: String!): MissedRuns!
+
+  """
   When each armed cron trigger fires next, read from the running scheduler rather than the table — so it answers what will happen, not what was asked for. A `cron` trigger missing here is not armed, which usually means it or its task is disabled. `event` triggers never appear; they fire on a webhook, not a clock.
   """
   schedule: [ScheduleEntry!]!
@@ -6793,6 +6798,19 @@ type McpResource {
   truncated: Boolean!
 }
 
+"""
+The days a task should have run on and did not, and how far back that is known.
+"""
+type MissedRuns {
+  """The missed days, `YYYY-MM-DD`, oldest first."""
+  days: [String!]!
+
+  """
+  The first day of the period that was checked. Later than `from` when run retention no longer keeps the days before it, and null when it keeps none of the period.
+  """
+  checkedFrom: String
+}
+
 """A cron trigger that is currently armed, and when it next fires."""
 type ScheduleEntry {
   triggerId: String!
@@ -6922,6 +6940,17 @@ type Mutation {
   backfillTask(taskId: String!, from: String!, to: String!, payload: JSON, skipDone: Boolean = true, parallel: Boolean = true): Backfill!
 
   """
+  Queues one run for each of `days` and for no other, each rendering its own day as `{{run.date}}` — meant for the days `missedRuns` listed. A day that has a run by now, in any status but `skipped`, is left out. The runs are hand-started, name no trigger and start oldest first. `parallel`, on by default, runs them side by side up to the server's run limit, as `backfillTask`'s does.
+  """
+  runMissedRuns(
+    taskId: String!
+
+    """Days that have passed, as `YYYY-MM-DD`; at most 366."""
+    days: [String!]!
+    parallel: Boolean = true
+  ): QueuedMissedRuns!
+
+  """
   Calls off a running task. False means it was not running — a stale button, not a failure. The run is recorded as `stopped`.
   """
   stopTask(taskId: String!): Boolean!
@@ -6976,6 +7005,15 @@ type Backfill {
   """
   Days the schedule fires on that were left out because a run for them already finished `ok`. Empty when `skipDone` is false.
   """
+  skipped: [String!]!
+}
+
+"""What `runMissedRuns` queued, and the days it left out."""
+type QueuedMissedRuns {
+  """The runs written to the queue, one per day, oldest first."""
+  queued: [Run!]!
+
+  """Days left out because the task already has a run for them."""
   skipped: [String!]!
 }
 

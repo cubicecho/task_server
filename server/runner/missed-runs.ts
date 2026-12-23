@@ -1,0 +1,166 @@
+import { and, eq, gte, inArray, isNull, lt, ne, or } from "drizzle-orm";
+import { addDays, dayOf } from "../../shared/run-date.ts";
+import { db } from "../db/client.ts";
+import { type Run, runs, tasks, triggers } from "../db/schema.ts";
+import { retentionCutoff } from "../scheduler/cleanup.ts";
+import { firingDays, startOfDay } from "../scheduler/firing-days.ts";
+import {
+  BackfillRefusedError,
+  passedDays,
+  queueDays,
+  requireDayCount,
+  requirePassedDays,
+  scheduleOf,
+} from "./backfill.ts";
+import { drainSoon } from "./run.ts";
+
+/** What {@link findMissedRuns} found. */
+export interface MissedRuns {
+  /** The missed days, `YYYY-MM-DD`, oldest first. */
+  days: string[];
+  /** The first day of the period that was checked, or null when retention covers none of it. */
+  checkedFrom: string | null;
+}
+
+/** What {@link runMissedRuns} is asked to queue. */
+export interface MissedRunsRequest {
+  taskId: string;
+  /** The days to run, `YYYY-MM-DD`. */
+  days: string[];
+  /** Let the days run side by side, as a backfill's do. */
+  parallel: boolean;
+}
+
+/** What {@link runMissedRuns} did with each day it was given. */
+export interface QueuedMissedRuns {
+  /** The runs written to the queue, one per day, oldest first. */
+  queued: Run[];
+  /** The days left out because a run for them has appeared since. */
+  skipped: string[];
+}
+
+/**
+ * Lists the days in a period that a task should have run on and did not. Writes nothing.
+ *
+ * A day is missed when an enabled cron trigger fired on it, between the trigger's creation and
+ * now, and the task has no run for it but `skipped` ones. Triggers are read as they are now,
+ * since past schedules are not kept. A day that began before the retention cutoff is not
+ * checked: its run may have been deleted.
+ *
+ * @param taskId - The task to check.
+ * @param from - The first day, `YYYY-MM-DD`.
+ * @param to - The last day, included. Not after today.
+ * @param [now] - The moment firings have to have come by.
+ * @throws {@link BackfillRefusedError} For a range or a task a backfill would refuse.
+ */
+export async function findMissedRuns(
+  taskId: string,
+  from: string,
+  to: string,
+  now = new Date(),
+): Promise<MissedRuns> {
+  const range = passedDays(from, to);
+  const crons = await scheduleOf(taskId);
+
+  const cutoff = await retentionCutoff(now);
+  const checked = cutoff
+    ? range.filter((day) => crons.every((row) => startOfDay(day, row.timezone) >= cutoff))
+    : range;
+
+  const due = new Set(
+    crons.flatMap((row) =>
+      firingDays(row.cron, row.timezone, checked, { from: row.createdAt, until: now }),
+    ),
+  );
+  const covered = await daysWithRun(db, taskId, [...due]);
+  return {
+    days: checked.filter((day) => due.has(day) && !covered.has(day)),
+    checkedFrom: checked[0] ?? null,
+  };
+}
+
+/**
+ * Queues one hand-started run for each of `days`, and for no other day. A day that has gained a
+ * run since it was listed is left out. The task's row is locked while the days are checked and
+ * written, so two requests for the same days queue them once.
+ *
+ * @throws {@link BackfillRefusedError} For a day that is not one or is still ahead, for too many
+ *   days, or for no such task.
+ */
+export async function runMissedRuns({
+  taskId,
+  days,
+  parallel,
+}: MissedRunsRequest): Promise<QueuedMissedRuns> {
+  const asked = [...new Set(days)].sort();
+  requirePassedDays(asked);
+  requireDayCount(asked.length);
+
+  const result = await db.transaction(async (tx) => {
+    const [task] = await tx
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(eq(tasks.id, taskId))
+      .for("update");
+    if (!task) {
+      throw new BackfillRefusedError("NOT_FOUND", `No task with id ${taskId}.`);
+    }
+    const covered = await daysWithRun(tx, taskId, asked);
+    const missing = asked.filter((day) => !covered.has(day));
+    const skipped = asked.filter((day) => covered.has(day));
+    if (missing.length === 0) {
+      return { queued: [], skipped };
+    }
+    const queued = await queueDays(tx, {
+      taskId,
+      days: missing,
+      reason: "queued to catch up a missed run",
+      parallel,
+    });
+    return { queued, skipped };
+  });
+  drainSoon();
+  return result;
+}
+
+/**
+ * Which of `days` the task has a run for, in any status but `skipped`. A row with no `runDate`
+ * stands for the day it started, in its trigger's timezone when it still has a trigger.
+ *
+ * @param reader - The database, or the transaction to read in.
+ * @param days - `YYYY-MM-DD` days, in any order.
+ */
+async function daysWithRun(
+  reader: Pick<typeof db, "select">,
+  taskId: string,
+  days: string[],
+): Promise<Set<string>> {
+  const sorted = [...days].sort();
+  const first = sorted.at(0);
+  const last = sorted.at(-1);
+  if (!first || !last) {
+    return new Set();
+  }
+  // No zone is a whole day from UTC, so a day either side covers every one of them.
+  const undated = and(
+    isNull(runs.runDate),
+    gte(runs.startedAt, new Date(`${addDays(first, -1)}T00:00:00Z`)),
+    lt(runs.startedAt, new Date(`${addDays(last, 2)}T00:00:00Z`)),
+  );
+  const rows = await reader
+    .select({
+      runDate: runs.runDate,
+      startedAt: runs.startedAt,
+      timezone: triggers.timezone,
+    })
+    .from(runs)
+    .leftJoin(triggers, eq(runs.triggerId, triggers.id))
+    .where(
+      and(
+        eq(runs.taskId, taskId),
+        ne(runs.status, "skipped"),
+        or(inArray(runs.runDate, sorted), undated),
+      ),
+    );
+  return new Set(rows.map((row) => row.runDate ?? dayOf(row.startedAt, row.timezone)));
+}

@@ -70,52 +70,8 @@ export async function backfillTask({
   skipDone = true,
   parallel = true,
 }: Backfill): Promise<BackfillResult> {
-  for (const day of [from, to]) {
-    if (!isRunDate(day)) {
-      throw new BackfillRefusedError(
-        "BAD_RUN_DATE",
-        `"${day}" is not a day — spell it YYYY-MM-DD.`,
-      );
-    }
-  }
-  if (to < from) {
-    throw new BackfillRefusedError(
-      "BAD_RANGE",
-      `The range ends (${to}) before it starts (${from}).`,
-    );
-  }
-  // The server's own today, as a run that names no day is for. A day still ahead has not been
-  // missed, and its run is the schedule's to start.
-  const today = dayOf(new Date());
-  if (to > today) {
-    throw new BackfillRefusedError(
-      "BAD_RANGE",
-      `The range ends on ${to}, after today (${today}). A backfill catches up days that have passed.`,
-    );
-  }
-  const range = daysThrough(from, to);
-  if (range.length > MAX_BACKFILL_DAYS) {
-    throw new BackfillRefusedError(
-      "BAD_RANGE",
-      `The range is ${range.length} days; one backfill covers at most ${MAX_BACKFILL_DAYS}.`,
-    );
-  }
-
-  const [task] = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
-  if (!task) {
-    throw new BackfillRefusedError("NOT_FOUND", `No task with id ${taskId}.`);
-  }
-  const schedules = await db
-    .select({ cron: triggers.cron, timezone: triggers.timezone })
-    .from(triggers)
-    .where(and(eq(triggers.taskId, taskId), eq(triggers.kind, "cron"), eq(triggers.enabled, true)));
-  const crons = schedules.filter((row) => row.cron);
-  if (crons.length === 0) {
-    throw new BackfillRefusedError(
-      "NO_SCHEDULE",
-      `"${task.name}" has no enabled cron trigger, so there is no day it would have run on. Run it for one day at a time instead.`,
-    );
-  }
+  const range = passedDays(from, to);
+  const crons = await scheduleOf(taskId);
 
   const firing = new Set(crons.flatMap((row) => firingDays(row.cron, row.timezone, range)));
   const due = range.filter((day) => firing.has(day));
@@ -137,16 +93,129 @@ export async function backfillTask({
     return { queued: [], skipped: [...done].sort() };
   }
 
+  const queued = await queueDays(db, {
+    taskId,
+    days,
+    reason: `queued by a backfill of ${from} to ${to}`,
+    payload,
+    parallel,
+  });
+  drainSoon();
+  return { queued, skipped: [...done].sort() };
+}
+
+/**
+ * Every day from `from` through `to`, once the range is known to be one that can be caught up:
+ * real days, in order, ending today at the latest and no longer than {@link MAX_BACKFILL_DAYS}.
+ *
+ * @throws {@link BackfillRefusedError} `BAD_RUN_DATE` or `BAD_RANGE`.
+ */
+export function passedDays(from: string, to: string): string[] {
+  requirePassedDays([from, to]);
+  if (to < from) {
+    throw new BackfillRefusedError(
+      "BAD_RANGE",
+      `The range ends (${to}) before it starts (${from}).`,
+    );
+  }
+  const range = daysThrough(from, to);
+  requireDayCount(range.length);
+  return range;
+}
+
+/**
+ * Refuses a day that is not one, or is still ahead: its run is the schedule's to start. Today is
+ * the server's own, as it is for a run that names no day.
+ *
+ * @throws {@link BackfillRefusedError} `BAD_RUN_DATE` or `BAD_RANGE`.
+ */
+export function requirePassedDays(days: string[]): void {
+  const today = dayOf(new Date());
+  for (const day of days) {
+    if (!isRunDate(day)) {
+      throw new BackfillRefusedError(
+        "BAD_RUN_DATE",
+        `"${day}" is not a day — spell it YYYY-MM-DD.`,
+      );
+    }
+    if (day > today) {
+      throw new BackfillRefusedError(
+        "BAD_RANGE",
+        `${day} is after today (${today}). Only days that have passed can be caught up.`,
+      );
+    }
+  }
+}
+
+/**
+ * Refuses more days than one request covers.
+ *
+ * @throws {@link BackfillRefusedError} `BAD_RANGE`.
+ */
+export function requireDayCount(count: number): void {
+  if (count > MAX_BACKFILL_DAYS) {
+    throw new BackfillRefusedError(
+      "BAD_RANGE",
+      `That is ${count} days; at most ${MAX_BACKFILL_DAYS} can be asked for at once.`,
+    );
+  }
+}
+
+/**
+ * The task's enabled cron triggers.
+ *
+ * @throws {@link BackfillRefusedError} `NOT_FOUND` for no such task, `NO_SCHEDULE` for a task with
+ *   no such trigger.
+ */
+export async function scheduleOf(taskId: string): Promise<(typeof triggers.$inferSelect)[]> {
+  const [task] = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
+  if (!task) {
+    throw new BackfillRefusedError("NOT_FOUND", `No task with id ${taskId}.`);
+  }
+  const rows = await db
+    .select()
+    .from(triggers)
+    .where(and(eq(triggers.taskId, taskId), eq(triggers.kind, "cron"), eq(triggers.enabled, true)));
+  const crons = rows.filter((row) => row.cron);
+  if (crons.length === 0) {
+    throw new BackfillRefusedError(
+      "NO_SCHEDULE",
+      `"${task.name}" has no enabled cron trigger, so there is no day it would have run on. Run it for one day at a time instead.`,
+    );
+  }
+  return crons;
+}
+
+/** What {@link queueDays} writes. */
+export interface QueuedDays {
+  taskId: string;
+  /** The days, oldest first. */
+  days: string[];
+  /** Why the rows are waiting, kept in `runs.error` until each one starts. */
+  reason: string;
+  payload?: unknown;
+  parallel: boolean;
+}
+
+/**
+ * Writes one `queued` row per day, naming no trigger, and answers with them oldest first. Each
+ * `startedAt` is a millisecond after the one before, since that is the column the drain orders
+ * by. The caller asks for the drain, once the rows are committed.
+ *
+ * @param writer - The database, or the transaction the rows belong to.
+ */
+export async function queueDays(
+  writer: Pick<typeof db, "insert">,
+  { taskId, days, reason, payload, parallel }: QueuedDays,
+): Promise<Run[]> {
   const start = Date.now();
-  const reason = `queued by a backfill of ${from} to ${to}`;
-  const queued = await db
+  const queued = await writer
     .insert(runs)
     .values(
       days.map((runDate, index) => ({
         taskId,
         triggerId: null,
         status: "queued" as const,
-        // Why it is waiting, as a firing that met a full server says; cleared when it starts.
         error: reason,
         payload: payload ?? null,
         runDate,
@@ -155,9 +224,5 @@ export async function backfillTask({
       })),
     )
     .returning();
-  drainSoon();
-  return {
-    queued: queued.sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime()),
-    skipped: [...done].sort(),
-  };
+  return queued.sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
 }

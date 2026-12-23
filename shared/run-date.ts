@@ -45,6 +45,16 @@ export function daysThrough(from: string, to: string): string[] {
 }
 
 /**
+ * The day `count` days after `day`, or before it when `count` is negative.
+ *
+ * @param day - A {@link isRunDate} day.
+ * @param count - How many days to move by.
+ */
+export function addDays(day: string, count: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
  * The calendar day `at` falls on in `timeZone`, or in the process's own zone when there is none —
  * the zone a cron trigger with no timezone fires in.
  */
