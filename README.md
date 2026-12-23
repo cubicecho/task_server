@@ -58,9 +58,10 @@ instead of the UI.
   offers prompt templates puts them behind a picker next to every prompt box — see
   **MCP prompts**.
 - **agent profile** — a named set of overrides for that settings row, which a task can be
-  pointed at: its own endpoint and key, model, system prompt, ceilings, and which MCP servers a
-  run on it may reach. Everything left blank comes from settings, so a server with no profiles
-  runs exactly as one that never had them. See **Agent profiles**.
+  pointed at: its own endpoint and key, model, ceilings, and which MCP servers a run on it may
+  reach, plus a system prompt that adds to the settings' one. Everything left blank comes from
+  settings, so a server with no profiles runs exactly as one that never had them. See **Agent
+  profiles**.
 - **settings** — a single row: base URL, key, default model and system prompt, token and
   temperature limits, the cap on tool iterations per run, how MCP tools are discovered and
   called, and whether the model's thinking is sent back to it (see below).
@@ -82,14 +83,17 @@ them: `""` for a text column, `-1` for a number — zero retries, zero seconds o
 tokens all mean something — and the word `inherit` for tool discovery. The form on the **Agents**
 page shows an inherited number as an empty box.
 
-The one column that is not a plain override is the key. A profile that names a `baseUrl` of its
-own never inherits the server's API key or `$OPENAI_API_KEY`: a credential issued for one
-endpoint has no business being posted to another, and "I pointed a task at a friend's server and
-it sent my OpenAI key" is not a mistake worth being able to make. Such a profile uses its own key
-or none, which is what a local server wants anyway. A profile on the *same* endpoint inherits the
-key like everything else — and the same endpoint is the same server, so `http://host/v1/` is
-`http://host/v1` with a slash on it, not somewhere else. The key is write-only in both places — `setAgentApiKey` writes it, and
-it is excluded from the `Agent` type, so it cannot be read back out of the API.
+Two columns are not plain overrides. The system prompt is added after the settings' one, unless
+**Replace the prompts below** is on beside it.
+
+The other is the key. A profile that names a `baseUrl` of its own never inherits the server's
+API key or `$OPENAI_API_KEY`: a credential issued for one endpoint has no business being posted
+to another, and "I pointed a task at a friend's server and it sent my OpenAI key" is not a
+mistake worth being able to make. Such a profile uses its own key or none, which is what a local
+server wants anyway. A profile on the *same* endpoint inherits the key like everything else —
+and the same endpoint is the same server, so `http://host/v1/` is `http://host/v1` with a slash
+on it, not somewhere else. The key is write-only in both places — `setAgentApiKey` writes it,
+and it is excluded from the `Agent` type, so it cannot be read back out of the API.
 
 `mcpServerIds` is which MCP servers a run on the profile may reach, and an empty or absent list is
 every enabled server. It is a scope, not a listing: a tool outside it is refused by

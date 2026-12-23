@@ -449,15 +449,15 @@ under this server's own extension, `extensions["com.cubicecho.task-server"]` (`S
 every reader where an unknown key under `tools` would be dropped on the way back in. The import
 reads that one extension and drops every other, as before.
 
-The key is the one column that is not a plain override. A profile naming a `baseUrl` of its own
-never inherits `settings.apiKey` or `$OPENAI_API_KEY` — it uses its own key or `NO_KEY`,
-agent-core's constant for "there is no key here, do not fall through to the environment".
-A credential issued for one endpoint has no business being posted to another. A profile on the
-*same* endpoint inherits it like anything else. The rule is agent-core's `resolveApiKey`, and
-"same" is `normalizeBaseUrl`'s: a trailing slash, the host's case and a default port are the one
-server a key was issued for, and a path in another case is not. agent-core caches a client per endpoint for the
-same reason: two profiles on two servers would otherwise evict each other's connection pool on
-every request.
+Beside the system prompt, the key is the one column that is not a plain override. A profile naming
+a `baseUrl` of its own never inherits `settings.apiKey` or `$OPENAI_API_KEY` — it uses its own key
+or `NO_KEY`, agent-core's constant for "there is no key here, do not fall through to the
+environment". A credential issued for one endpoint has no business being posted to another. A
+profile on the *same* endpoint inherits it like anything else. The rule is agent-core's
+`resolveApiKey`, and "same" is `normalizeBaseUrl`'s: a trailing slash, the host's case and a
+default port are the one server a key was issued for, and a path in another case is not.
+agent-core caches a client per endpoint for the same reason: two profiles on two servers would
+otherwise evict each other's connection pool on every request.
 
 `mcpServerIds` is a jsonb array rather than a join table — there is nothing to say about the
 pairing, it is written whole with its row, and a table would generate CRUD, permissions and
