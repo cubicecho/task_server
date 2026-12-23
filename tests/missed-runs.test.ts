@@ -178,6 +178,27 @@ test("the minutes of an expression count in any order they are written", async (
   expect(await at("2026-11-25T09:10:00Z")).toEqual(["2026-11-24", "2026-11-25"]);
 });
 
+test("a day that has begun only in a zone ahead of the server's can be checked and run", async () => {
+  // 01:00 on the 26th in Kiritimati, and still the 25th in UTC.
+  const now = new Date("2026-11-25T11:00:00Z");
+  const ahead = await task("ahead", [{ cron: "0 0 * * *", timezone: "Pacific/Kiritimati" }]);
+  const behind = await task("behind", [{ cron: "0 0 * * *" }]);
+  const look = async (taskId: string) =>
+    (await missed.findMissedRuns(taskId, "2026-11-25", "2026-11-26", now)).days;
+  const run = (taskId: string) =>
+    missed.runMissedRuns({ taskId, days: ["2026-11-26"], parallel: true }, now);
+
+  expect(await look(ahead.id)).toEqual(["2026-11-25", "2026-11-26"]);
+  expect((await run(ahead.id)).queued.map((queued) => queued.runDate)).toEqual(["2026-11-26"]);
+  await until(async () => (await runsOf(ahead.id)).every((row) => row.status === "ok"), 10_000);
+
+  expect(await look(behind.id)).toEqual(["2026-11-25"]);
+  await expect(run(behind.id)).rejects.toMatchObject({ code: "BAD_RANGE" });
+  await expect(
+    missed.findMissedRuns(ahead.id, "2026-11-25", "2026-11-27", now),
+  ).rejects.toMatchObject({ code: "BAD_RANGE" });
+});
+
 test("days older than retention keeps are left out, and the answer says where it began", async () => {
   await retention(3);
   const row = await task("retained", [{ cron: "0 9 * * *" }]);
@@ -274,10 +295,11 @@ test("a task with no enabled cron trigger is refused, rather than told nothing w
 
 test("days that are not days, or have not come, are refused and queue nothing", async () => {
   const row = await task("bad days", [{ cron: "0 9 * * *" }]);
-  const tomorrow = addDays(dayOf(new Date()), 1);
+  // Two days on, since the trigger's zone may be a day ahead of the server's.
+  const ahead = addDays(dayOf(new Date()), 2);
   for (const [days, code] of [
     [["2026-02-30"], "BAD_RUN_DATE"],
-    [[WEEK[0], tomorrow], "BAD_RANGE"],
+    [[WEEK[0], ahead], "BAD_RANGE"],
     [daysThrough("2025-01-01", "2026-01-02"), "BAD_RANGE"],
   ] as const) {
     const result = await graphql({ schema, source: RUN, variableValues: { taskId: row.id, days } });

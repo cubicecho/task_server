@@ -6275,7 +6275,7 @@ type Query {
   ): McpResource!
 
   """
-  The days from `from` through `to` (both `YYYY-MM-DD`, at most 366 days, ending no later than today) that one of the task's enabled cron triggers was due on and that have no run, or only `skipped` ones. Starts nothing: hand the days to `runMissedRuns` for that. A run started by hand for a day counts, and so does one that failed. The triggers are read as they are now, each in its own timezone and from when it was created. A task with no enabled cron trigger is refused (`NO_SCHEDULE`).
+  The days from `from` through `to` (both `YYYY-MM-DD`, at most 366 days, ending no later than today is anywhere) that one of the task's enabled cron triggers was due on and that have no run, or only `skipped` ones. Starts nothing: hand the days to `runMissedRuns` for that. A run started by hand for a day counts, and so does one that failed. The triggers are read as they are now, each in its own timezone and from when it was created. A task with no enabled cron trigger is refused (`NO_SCHEDULE`).
   """
   missedRuns(taskId: String!, from: String!, to: String!): MissedRuns!
 
@@ -6945,7 +6945,9 @@ type Mutation {
   runMissedRuns(
     taskId: String!
 
-    """Days that have passed, as `YYYY-MM-DD`; at most 366."""
+    """
+    Days as `YYYY-MM-DD`, none after today on the server or in the timezone of one of the task's enabled cron triggers; at most 366.
+    """
     days: [String!]!
     parallel: Boolean = true
   ): QueuedMissedRuns!

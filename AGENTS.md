@@ -410,9 +410,11 @@ holds all four rules.
 (`server/runner/missed-runs.ts`, the task list's "Find missed runs") lists the days an enabled
 cron trigger was due on with no run but `skipped` ones, and writes nothing. `firingDays` takes a
 window for it, `[trigger.createdAt, now]`, so the day a trigger was created and today are judged by
-the firing and not by the date. A day that began before `retentionCutoff` is not checked, and
-`checkedFrom` says where checking began. `runMissedRuns(taskId, days)` queues the days it is given
-rather than a range, because `backfillTask` over the same range would also queue the days that ran
+the firing and not by the date. The period may end on today in the zone furthest ahead, since a
+browser or a trigger can be a day ahead of the server; `runMissedRuns` takes days up to the later
+of the server's today and today in the task's cron triggers' zones. A day that began before
+`retentionCutoff` is not checked, and `checkedFrom` says where checking began.
+`runMissedRuns(taskId, days)` queues the days it is given rather than a range, because `backfillTask` over the same range would also queue the days that ran
 and failed; it re-checks them under a lock on the task's row, so a stale list or a double press
 queues a day once. Range checks, the schedule lookup and the insert are `backfill.ts`'s. Neither
 is in `TOOLS`. `tests/missed-runs.test.ts` holds the rules.

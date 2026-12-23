@@ -6,6 +6,7 @@ import { retentionCutoff } from "../scheduler/cleanup.ts";
 import { firingDays, startOfDay } from "../scheduler/firing-days.ts";
 import {
   BackfillRefusedError,
+  enabledCrons,
   passedDays,
   queueDays,
   requireDayCount,
@@ -13,6 +14,9 @@ import {
   scheduleOf,
 } from "./backfill.ts";
 import { drainSoon } from "./run.ts";
+
+/** The zone where a new day begins first, at UTC+14: no zone's today is later than its. */
+const EARLIEST_DAY_ZONE = "Pacific/Kiritimati";
 
 /** What {@link findMissedRuns} found. */
 export interface MissedRuns {
@@ -40,17 +44,16 @@ export interface QueuedMissedRuns {
 }
 
 /**
- * Lists the days in a period that a task should have run on and did not. Writes nothing.
- *
- * A day is missed when an enabled cron trigger fired on it, between the trigger's creation and
- * now, and the task has no run for it but `skipped` ones. Triggers are read as they are now,
- * since past schedules are not kept. A day that began before the retention cutoff is not
- * checked: its run may have been deleted.
+ * Lists the days in a period that a task should have run on and did not, writing nothing. A day
+ * is missed when an enabled cron trigger, read as it is now, was due on it between the trigger's
+ * creation and now, and the task has no run for it but `skipped` ones. A day that began before
+ * the retention cutoff is not checked: its run may have been deleted.
  *
  * @param taskId - The task to check.
  * @param from - The first day, `YYYY-MM-DD`.
- * @param to - The last day, included. Not after today.
+ * @param to - The last day, included. Not after today in the zone furthest ahead.
  * @param [now] - The moment firings have to have come by.
+ * @returns The missed days, and where checking began.
  * @throws {@link BackfillRefusedError} For a range or a task a backfill would refuse.
  */
 export async function findMissedRuns(
@@ -59,7 +62,7 @@ export async function findMissedRuns(
   to: string,
   now = new Date(),
 ): Promise<MissedRuns> {
-  const range = passedDays(from, to);
+  const range = passedDays(from, to, dayOf(now, EARLIEST_DAY_ZONE));
   const crons = await scheduleOf(taskId);
 
   const cutoff = await retentionCutoff(now);
@@ -84,16 +87,19 @@ export async function findMissedRuns(
  * run since it was listed is left out. The task's row is locked while the days are checked and
  * written, so two requests for the same days queue them once.
  *
+ * @param request - The task, the days, and whether they may run side by side.
+ * @param [now] - The moment the days have to have begun by, on the server's clock or in the zone
+ *   of one of the task's enabled cron triggers.
+ * @returns The runs queued, and the days left out.
  * @throws {@link BackfillRefusedError} For a day that is not one or is still ahead, for too many
  *   days, or for no such task.
  */
-export async function runMissedRuns({
-  taskId,
-  days,
-  parallel,
-}: MissedRunsRequest): Promise<QueuedMissedRuns> {
+export async function runMissedRuns(
+  { taskId, days, parallel }: MissedRunsRequest,
+  now = new Date(),
+): Promise<QueuedMissedRuns> {
   const asked = [...new Set(days)].sort();
-  requirePassedDays(asked);
+  requirePassedDays(asked, await latestToday(taskId, now));
   requireDayCount(asked.length);
 
   const result = await db.transaction(async (tx) => {
@@ -121,6 +127,13 @@ export async function runMissedRuns({
   });
   drainSoon();
   return result;
+}
+
+/** The later of the server's today and today in each zone the task's schedule is read in. */
+async function latestToday(taskId: string, now: Date): Promise<string> {
+  const crons = await enabledCrons(taskId);
+  const todays = [dayOf(now), ...crons.map((row) => dayOf(now, row.timezone))];
+  return todays.reduce((latest, day) => (day > latest ? day : latest));
 }
 
 /**

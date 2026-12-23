@@ -8,6 +8,8 @@ import { drainSoon } from "./run.ts";
 /** The longest range one backfill covers, in days: a year, leap day included. */
 export const MAX_BACKFILL_DAYS = 366;
 
+type Trigger = typeof triggers.$inferSelect;
+
 /** Why a backfill was turned away before it wrote anything. */
 export type BackfillRefusal = "BAD_RUN_DATE" | "BAD_RANGE" | "NO_SCHEDULE" | "NOT_FOUND";
 
@@ -70,7 +72,7 @@ export async function backfillTask({
   skipDone = true,
   parallel = true,
 }: Backfill): Promise<BackfillResult> {
-  const range = passedDays(from, to);
+  const range = passedDays(from, to, dayOf(new Date()));
   const crons = await scheduleOf(taskId);
 
   const firing = new Set(crons.flatMap((row) => firingDays(row.cron, row.timezone, range)));
@@ -108,10 +110,14 @@ export async function backfillTask({
  * Every day from `from` through `to`, once the range is known to be one that can be caught up:
  * real days, in order, ending today at the latest and no longer than {@link MAX_BACKFILL_DAYS}.
  *
+ * @param from - The first day, `YYYY-MM-DD`.
+ * @param to - The last day, included.
+ * @param today - The latest day the range may end on, `YYYY-MM-DD`.
+ * @returns The days, oldest first.
  * @throws {@link BackfillRefusedError} `BAD_RUN_DATE` or `BAD_RANGE`.
  */
-export function passedDays(from: string, to: string): string[] {
-  requirePassedDays([from, to]);
+export function passedDays(from: string, to: string, today: string): string[] {
+  requirePassedDays([from, to], today);
   if (to < from) {
     throw new BackfillRefusedError(
       "BAD_RANGE",
@@ -124,13 +130,13 @@ export function passedDays(from: string, to: string): string[] {
 }
 
 /**
- * Refuses a day that is not one, or is still ahead: its run is the schedule's to start. Today is
- * the server's own, as it is for a run that names no day.
+ * Refuses a day that is not one, or is still ahead: its run is the schedule's to start.
  *
+ * @param days - The days to check.
+ * @param today - The latest day allowed, `YYYY-MM-DD`. The caller says whose clock it is read on.
  * @throws {@link BackfillRefusedError} `BAD_RUN_DATE` or `BAD_RANGE`.
  */
-export function requirePassedDays(days: string[]): void {
-  const today = dayOf(new Date());
+export function requirePassedDays(days: string[], today: string): void {
   for (const day of days) {
     if (!isRunDate(day)) {
       throw new BackfillRefusedError(
@@ -150,6 +156,7 @@ export function requirePassedDays(days: string[]): void {
 /**
  * Refuses more days than one request covers.
  *
+ * @param count - How many days were asked for.
  * @throws {@link BackfillRefusedError} `BAD_RANGE`.
  */
 export function requireDayCount(count: number): void {
@@ -162,21 +169,19 @@ export function requireDayCount(count: number): void {
 }
 
 /**
- * The task's enabled cron triggers.
+ * The task's enabled cron triggers, for a caller that has nothing to answer without one.
  *
+ * @param taskId - The task whose schedule to read.
+ * @returns At least one trigger, each with a cron expression.
  * @throws {@link BackfillRefusedError} `NOT_FOUND` for no such task, `NO_SCHEDULE` for a task with
  *   no such trigger.
  */
-export async function scheduleOf(taskId: string): Promise<(typeof triggers.$inferSelect)[]> {
+export async function scheduleOf(taskId: string): Promise<Trigger[]> {
   const [task] = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
   if (!task) {
     throw new BackfillRefusedError("NOT_FOUND", `No task with id ${taskId}.`);
   }
-  const rows = await db
-    .select()
-    .from(triggers)
-    .where(and(eq(triggers.taskId, taskId), eq(triggers.kind, "cron"), eq(triggers.enabled, true)));
-  const crons = rows.filter((row) => row.cron);
+  const crons = await enabledCrons(taskId);
   if (crons.length === 0) {
     throw new BackfillRefusedError(
       "NO_SCHEDULE",
@@ -184,6 +189,20 @@ export async function scheduleOf(taskId: string): Promise<(typeof triggers.$infe
     );
   }
   return crons;
+}
+
+/**
+ * The cron triggers a task's schedule is made of.
+ *
+ * @param taskId - The task whose triggers to read.
+ * @returns The enabled ones that have an expression; none for a task that does not exist.
+ */
+export async function enabledCrons(taskId: string): Promise<Trigger[]> {
+  const rows = await db
+    .select()
+    .from(triggers)
+    .where(and(eq(triggers.taskId, taskId), eq(triggers.kind, "cron"), eq(triggers.enabled, true)));
+  return rows.filter((row) => row.cron);
 }
 
 /** What {@link queueDays} writes. */
@@ -203,6 +222,8 @@ export interface QueuedDays {
  * by. The caller asks for the drain, once the rows are committed.
  *
  * @param writer - The database, or the transaction the rows belong to.
+ * @param request - The task, its days, and what each row says.
+ * @returns The rows written, one per day.
  */
 export async function queueDays(
   writer: Pick<typeof db, "insert">,

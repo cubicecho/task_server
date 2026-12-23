@@ -762,7 +762,7 @@ const baseSchema = new GraphQLSchema({
         ),
         description:
           "The days from `from` through `to` (both `YYYY-MM-DD`, at most " +
-          `${MAX_BACKFILL_DAYS} days, ending no later than today) that one of the task's enabled ` +
+          `${MAX_BACKFILL_DAYS} days, ending no later than today is anywhere) that one of the task's enabled ` +
           "cron triggers was due on and that have no run, or only `skipped` ones. Starts nothing: " +
           "hand the days to `runMissedRuns` for that. A run started by hand for a day counts, and " +
           "so does one that failed. The triggers are read as they are now, each in its own " +
@@ -958,7 +958,9 @@ const baseSchema = new GraphQLSchema({
           taskId: { type: new GraphQLNonNull(GraphQLString) },
           days: {
             type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(GraphQLString))),
-            description: `Days that have passed, as \`YYYY-MM-DD\`; at most ${MAX_BACKFILL_DAYS}.`,
+            description:
+              "Days as `YYYY-MM-DD`, none after today on the server or in the timezone of one of " +
+              `the task's enabled cron triggers; at most ${MAX_BACKFILL_DAYS}.`,
           },
           parallel: { type: GraphQLBoolean, defaultValue: true },
         },
