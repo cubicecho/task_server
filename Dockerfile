@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # Two images from one file. `runtime`, the last stage and so the default target, is the server
-# with the dashboard. `runtime-headless` is the same server without it: `/graphql`, `/mcp` and the
-# webhooks, and a 404 for every other path, because `server/index.ts` mounts the client only when
-# `dist/` exists. Build it with `docker build --target runtime-headless .`.
+# with the dashboard. `runtime-headless` is the same server without it: `/graphql`, `/mcp`, the
+# webhooks and the discovery documents, and a 404 for every other path, because `server/index.ts`
+# mounts the client only when `dist/` exists. Build it with `docker build --target runtime-headless .`.
 
 # Debian slim rather than alpine: the build runs vite and tsc, and musl has a
 # habit of surprising one dependency in ten. The image is bigger; the build is

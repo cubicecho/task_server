@@ -995,8 +995,9 @@ boots it, and asks it a question on every pull request.
 
 ### Without the dashboard
 
-The `-headless` image is the same server with no web app in it: `/graphql`, `/mcp` and the
-webhooks, and a plain 404 for every other path. It is for a server driven from somewhere else —
+The `-headless` image is the same server with no web app in it: `/graphql`, `/mcp`, the webhooks
+and the discovery documents (`/.well-known/ai-catalog.json` and `/mcp/server-card`), and a plain
+404 for every other path. It is for a server driven from somewhere else —
 an agent on `/mcp`, or a dashboard on another origin, which `CORS_ORIGINS` lets call `/graphql`
 (see **GraphQL** for what that grants). There is no login to lose with the web app, since there
 never was one; whoever reaches `/graphql` is the operator. Introspection is on in production,
