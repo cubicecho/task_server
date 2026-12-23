@@ -3,13 +3,11 @@ import { LastPayloadDocument } from "@/__generated__/graphql/graphql";
 import { CheckboxField, InputField, TextareaField, useAppForm } from "@/components/app-form";
 import { DialogLayout } from "@/components/dialog-layout";
 import { Button } from "@/components/ui/button";
+import { NOT_A_DAY, periodProblem } from "@/lib/day-period";
 import { request } from "@/lib/gql";
 import { jsonProblem, parseJson } from "@/lib/json";
 import type { RunRequest } from "@/lib/use-task-run";
-import { dayOf, daysThrough, isRunDate } from "../../shared/run-date.ts";
-
-/** The longest range the server queues in one go — `MAX_BACKFILL_DAYS` in `server/runner/backfill.ts`. */
-const MAX_RANGE_DAYS = 366;
+import { dayOf, isRunDate } from "../../shared/run-date.ts";
 
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
 
@@ -74,27 +72,15 @@ export function RunDialog({
   );
 }
 
-/** What is wrong with a range from `from` through `through`, if anything. Empty `through` is one day. */
+/** What is wrong with the dialog's range, if anything. Empty `through` is one day. */
 function rangeProblem(from: string, through: string): string | undefined {
   if (!through) {
     return undefined;
   }
-  if (!isRunDate(through)) {
-    return "A day, as YYYY-MM-DD.";
-  }
   if (!from) {
     return "Pick the first day in Run as of.";
   }
-  if (through < from) {
-    return "The range ends before it starts.";
-  }
-  if (through > dayOf(new Date())) {
-    return "A range catches up days that have passed; end it today at the latest.";
-  }
-  if (isRunDate(from) && daysThrough(from, through).length > MAX_RANGE_DAYS) {
-    return `At most ${MAX_RANGE_DAYS} days at once.`;
-  }
-  return undefined;
+  return periodProblem(from, through);
 }
 
 /** What the box opens holding, and the line under it that says where that came from. */
@@ -184,7 +170,7 @@ function BodyForm({
             type="date"
             validators={{
               onChange: ({ value }: { value: string }) =>
-                value && !isRunDate(value) ? "A day, as YYYY-MM-DD." : undefined,
+                value && !isRunDate(value) ? NOT_A_DAY : undefined,
             }}
           />
           <InputField
