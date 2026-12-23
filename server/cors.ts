@@ -3,6 +3,14 @@ import type { CORSOptions, Plugin } from "graphql-yoga";
 /** The `CORS_ORIGINS` entry that lets every origin in. */
 const ANY_ORIGIN = "*";
 
+/** The media types a GraphQL POST may have. A browser preflights both across origins. */
+const JSON_MEDIA_TYPES: ReadonlySet<string> = new Set([
+  "application/json",
+  "application/graphql+json",
+]);
+
+const UNSUPPORTED_MEDIA_TYPE = 415;
+
 /**
  * Reads a comma-separated list of origins, such as `CORS_ORIGINS`.
  *
@@ -18,25 +26,22 @@ export function parseOrigins(value: string | undefined): string[] {
 }
 
 /**
- * Which other origins may call `/graphql` from a browser.
- *
- * `/graphql` is the operator's door on a server with no authentication, so a page that can
- * call it can do anything the operator can. Left to its default, graphql-yoga answers every
- * `Origin` with that origin and `allow-credentials`, which hands the operator API to any page
- * the operator happens to visit. A request from an origin not listed gets no CORS headers.
+ * The `createYoga` options that decide which pages may use `/graphql` from a browser.
  *
  * @param origins - The origins to let in, as `parseOrigins` reads them. `*` is every origin.
- * @returns The `cors` and `plugins` options for `createYoga`. With no origins, `cors` is `false`,
- *   which turns yoga's CORS plugin off. Otherwise `cors` allows a listed origin, without
- *   credentials, and the plugin marks every response `Vary: Origin`, since what it carries then
- *   depends on the caller's origin.
+ * @returns The `cors` and `plugins` options. An origin not listed gets no CORS headers.
+ *
+ * @remarks
+ * `/graphql` has no authentication, so a page that can call it is the operator. CORS headers only
+ * cover requests a browser preflights, and it sends a form post without one, so a POST that is not
+ * JSON is refused whatever the origin. With origins listed, every response is `Vary: Origin`.
  */
-export function graphqlCors(origins: readonly string[]): {
+export function crossOriginOptions(origins: readonly string[]): {
   cors: CORSOptions | ((request: Request) => CORSOptions);
   plugins: Plugin[];
 } {
   if (origins.length === 0) {
-    return { cors: false, plugins: [] };
+    return { cors: false, plugins: [jsonPostsOnly] };
   }
   const allowed = new Set(origins);
   const allowsAny = allowed.has(ANY_ORIGIN);
@@ -46,7 +51,7 @@ export function graphqlCors(origins: readonly string[]): {
       const isAllowed = origin !== null && (allowsAny || allowed.has(origin));
       return isAllowed ? { origin, credentials: false } : false;
     },
-    plugins: [varyOnOrigin],
+    plugins: [jsonPostsOnly, varyOnOrigin],
   };
 }
 
@@ -54,5 +59,20 @@ export function graphqlCors(origins: readonly string[]): {
 const varyOnOrigin: Plugin = {
   onResponse({ response }) {
     response.headers.append("vary", "Origin");
+  },
+};
+
+/** Refuses a POST that is not JSON, before yoga parses its body. */
+const jsonPostsOnly: Plugin = {
+  onRequest({ request, fetchAPI, endResponse }) {
+    const [mediaType = ""] = (request.headers.get("content-type") ?? "").split(";");
+    const isJson = JSON_MEDIA_TYPES.has(mediaType.trim().toLowerCase());
+    if (request.method === "POST" && !isJson) {
+      endResponse(
+        new fetchAPI.Response("Send GraphQL as application/json.", {
+          status: UNSUPPORTED_MEDIA_TYPE,
+        }),
+      );
+    }
   },
 };

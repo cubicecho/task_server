@@ -630,8 +630,10 @@ express: `models`, `mcpStatus`, `schedule`, `runEvents`, `agentSpec`, `agentSpec
 
 One schema, two doors, and one set of rules over both — see **Permissions**.
 
-`/graphql` sends no CORS headers unless `CORS_ORIGINS` names an origin, so out of the box only
-the web app it serves, on its own origin, can call it from a browser. `CORS_ORIGINS` is a
+Out of the box, the only page that can call `/graphql` from a browser is the web app it serves,
+on its own origin. Two things hold that: it sends no CORS headers unless `CORS_ORIGINS` names an
+origin, and it answers a POST that is not `application/json` (or `application/graphql+json`) with
+a 415, since a browser sends a form post to another origin without asking. `CORS_ORIGINS` is a
 comma-separated list (`https://symphony.example,https://other.example`) of the pages that may
 call it as well, such as a dashboard served from somewhere else. A listed origin is answered
 without credentials, and an unlisted one gets no CORS headers at all. There is no login here,
