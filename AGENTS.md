@@ -94,8 +94,8 @@ one, takes over a lock whose holder is gone, and does nothing at all for a `post
 
 **Hand-written GraphQL fields go in `server/graphql/`**, beside the generated entities:
 `models`, `mcpStatus`, `lanMcpServers`, `schedule`, `runEvents`, `agentSpec`, `agentSpecSecrets`,
-`agentSpecPreview` on the query side;
-`runTask`, `stopTask`, `reconnectMcp`, `setApiKey`, `setAgentApiKey`, `importAgentSpec` on the
+`agentSpecPreview`, `missedRuns` on the query side;
+`runTask`, `stopTask`, `runMissedRuns`, `reconnectMcp`, `setApiKey`, `setAgentApiKey`, `importAgentSpec` on the
 mutation side. Give every one of them a `description` — it is what an agent on `/mcp` reads to
 decide whether to call it.
 
@@ -405,6 +405,20 @@ run that is not one. `stopTask` stops every run the task has going. Off, the day
 time, oldest first, for a task whose days build on each other or rewrite one document — a
 parallel backfill finishes its days in whatever order they end. `tests/concurrency.test.ts`
 holds all four rules.
+
+**Missed runs are looked for before they are run.** `missedRuns(taskId, from, to)`
+(`server/runner/missed-runs.ts`, the task list's "Find missed runs") lists the days an enabled
+cron trigger was due on with no run but `skipped` ones, and writes nothing. `firingDays` takes a
+window for it, `[trigger.createdAt, now]`, so the day a trigger was created and today are judged by
+the firing and not by the date. The period may end on today in the zone furthest ahead, since a
+browser or a trigger can be a day ahead of the server; `runMissedRuns` takes days up to the later
+of the server's today and today in the task's cron triggers' zones. A day that began before
+`retentionCutoff` is not checked, and `checkedFrom` says where checking began.
+`runMissedRuns(taskId, days)` queues the days it is given rather than a range, because
+`backfillTask` over the same range would also queue the days that ran and failed; it re-checks
+them under a lock on the task's row, so a stale list or a double press queues a day once. Range
+checks, the schedule lookup and the insert are `backfill.ts`'s. Neither is in `TOOLS`.
+`tests/missed-runs.test.ts` holds the rules.
 
 **An agent profile is a settings row, not a second config.** A task may name one
 (`tasks.agentId`, null for the settings row, which is every task until somebody makes a profile),

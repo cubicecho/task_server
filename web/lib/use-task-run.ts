@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   BackfillTaskDocument,
+  RunMissedRunsDocument,
   RunTaskDocument,
   StopTaskDocument,
 } from "@/__generated__/graphql/graphql";
@@ -66,6 +67,29 @@ export function useBackfillTask() {
     }) => request(BackfillTaskDocument, variables),
     onSuccess: ({ backfillTask: { queued, skipped } }) => {
       const already = skipped.length ? ` (${plural(skipped.length, "day")} already ran)` : "";
+      if (queued.length === 0) {
+        toast(`Nothing to queue${already}`, "info");
+      } else {
+        toast(`Queued ${plural(queued.length, "run")}${already}`, "positive");
+      }
+      refresh();
+    },
+  });
+}
+
+/**
+ * Queues the missed days a person was shown, and says how many were.
+ *
+ * @returns The mutation, which takes the task, its days and whether they may run side by side.
+ */
+export function useRunMissedRuns() {
+  const toast = useToast();
+  const refresh = useRefreshRuns();
+  return useMutation({
+    mutationFn: (variables: { taskId: string; days: string[]; parallel: boolean }) =>
+      request(RunMissedRunsDocument, variables),
+    onSuccess: ({ runMissedRuns: { queued, skipped } }) => {
+      const already = skipped.length ? ` (${plural(skipped.length, "day")} ran meanwhile)` : "";
       if (queued.length === 0) {
         toast(`Nothing to queue${already}`, "info");
       } else {

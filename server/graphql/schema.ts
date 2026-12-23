@@ -34,6 +34,7 @@ import { listAgentModels, listModels, loadSettings } from "../runner/llm.ts";
 import { mcp, probe } from "../runner/mcp.ts";
 import * as mcpPrompts from "../runner/mcp-prompts.ts";
 import * as mcpResources from "../runner/mcp-resources.ts";
+import { findMissedRuns, runMissedRuns } from "../runner/missed-runs.ts";
 import { resolveConfig } from "../runner/profile.ts";
 import { drainSoon, runningRunIds, runningTaskIds, runTask, stopTask } from "../runner/run.ts";
 import { flush, isValidCron, state as scheduleState, syncSoon } from "../scheduler/cron.ts";
@@ -81,6 +82,18 @@ const UNREADABLE = {
 
 /** And to expand a prompt, for the person who picked one. */
 const UNEXPANDABLE = { ...GONE, unsupported: "does not offer prompts" };
+
+/** Runs `work`, answering a {@link BackfillRefusedError} as a refusal with its code. */
+async function orBackfillRefusal<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof BackfillRefusedError) {
+      throw refusal(error.code, error.message);
+    }
+    throw error;
+  }
+}
 
 /**
  * A refusal the pool can name, as a sentence a dialog can show; anything else as it was thrown.
@@ -726,6 +739,43 @@ const baseSchema = new GraphQLSchema({
           }
         },
       },
+      missedRuns: {
+        type: new GraphQLNonNull(
+          new GraphQLObjectType({
+            name: "MissedRuns",
+            description:
+              "The days a task should have run on and did not, and how far back that is known.",
+            fields: {
+              days: {
+                type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(GraphQLString))),
+                description: "The missed days, `YYYY-MM-DD`, oldest first.",
+              },
+              checkedFrom: {
+                type: GraphQLString,
+                description:
+                  "The first day of the period that was checked. Later than `from` when run " +
+                  "retention no longer keeps the days before it, and null when it keeps none of " +
+                  "the period.",
+              },
+            },
+          }),
+        ),
+        description:
+          "The days from `from` through `to` (both `YYYY-MM-DD`, at most " +
+          `${MAX_BACKFILL_DAYS} days, ending no later than today is anywhere) that one of the task's enabled ` +
+          "cron triggers was due on and that have no run, or only `skipped` ones. Starts nothing: " +
+          "hand the days to `runMissedRuns` for that. A run started by hand for a day counts, and " +
+          "so does one that failed. The triggers are read as they are now, each in its own " +
+          "timezone and from when it was created. A task with no enabled cron trigger is refused " +
+          "(`NO_SCHEDULE`).",
+        args: {
+          taskId: { type: new GraphQLNonNull(GraphQLString) },
+          from: { type: new GraphQLNonNull(GraphQLString) },
+          to: { type: new GraphQLNonNull(GraphQLString) },
+        },
+        resolve: (_source, args: { taskId: string; from: string; to: string }) =>
+          orBackfillRefusal(() => findMissedRuns(args.taskId, args.from, args.to)),
+      },
       schedule: {
         type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(ScheduleEntryType))),
         description:
@@ -869,22 +919,59 @@ const baseSchema = new GraphQLSchema({
             parallel?: boolean | null;
           },
         ) => {
-          try {
-            return await backfillTask({
+          return orBackfillRefusal(() =>
+            backfillTask({
               taskId: args.taskId,
               from: args.from,
               to: args.to,
               payload: args.payload ?? undefined,
               skipDone: args.skipDone ?? true,
               parallel: args.parallel ?? true,
-            });
-          } catch (error) {
-            if (error instanceof BackfillRefusedError) {
-              throw refusal(error.code, error.message);
-            }
-            throw error;
-          }
+            }),
+          );
         },
+      },
+      runMissedRuns: {
+        type: new GraphQLNonNull(
+          new GraphQLObjectType({
+            name: "QueuedMissedRuns",
+            description: "What `runMissedRuns` queued, and the days it left out.",
+            fields: {
+              queued: {
+                type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(generatedType("Run")))),
+                description: "The runs written to the queue, one per day, oldest first.",
+              },
+              skipped: {
+                type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(GraphQLString))),
+                description: "Days left out because the task already has a run for them.",
+              },
+            },
+          }),
+        ),
+        description:
+          "Queues one run for each of `days` and for no other, each rendering its own day as " +
+          "`{{run.date}}` — meant for the days `missedRuns` listed. A day that has a run by now, " +
+          "in any status but `skipped`, is left out. The runs are hand-started, name no trigger " +
+          "and start oldest first. `parallel`, on by default, runs them side by side up to the " +
+          "server's run limit, as `backfillTask`'s does.",
+        args: {
+          taskId: { type: new GraphQLNonNull(GraphQLString) },
+          days: {
+            type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(GraphQLString))),
+            description:
+              "Days as `YYYY-MM-DD`, none after today on the server or in the timezone of one of " +
+              `the task's enabled cron triggers; at most ${MAX_BACKFILL_DAYS}.`,
+          },
+          parallel: { type: GraphQLBoolean, defaultValue: true },
+        },
+        resolve: (_source, args: { taskId: string; days: string[]; parallel?: boolean | null }) =>
+          orBackfillRefusal(() =>
+            runMissedRuns({
+              taskId: args.taskId,
+              days: args.days,
+              parallel: args.parallel ?? true,
+            }),
+          ),
       },
       stopTask: {
         type: new GraphQLNonNull(GraphQLBoolean),

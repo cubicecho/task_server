@@ -55,6 +55,7 @@ test("an agent may write and run the things it is given tools for", async () => 
     `mutation { createTrigger(values: { taskId: "${task.id}", cron: "0 9 * * *" }) { id } }`,
     "agent",
   );
+  await allowed(`mutation { runMissedRuns(taskId: "${task.id}", days: []) { skipped } }`, "agent");
   await allowed(
     `{ runs { id } steps { id } runSteps { id } triggers { id } schedule { cron } }`,
     "agent",

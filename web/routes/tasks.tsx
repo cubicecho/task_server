@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { CalendarSearch } from "lucide-react";
 import { useState } from "react";
 import {
   DeleteTaskDocument,
@@ -12,6 +13,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { EmptyState } from "@/components/empty-state";
 import { List } from "@/components/list";
 import { LoadState } from "@/components/load-state";
+import { MissedRunsDialog } from "@/components/missed-runs-dialog";
 import { PageLayout } from "@/components/page-layout";
 import { RunDialog } from "@/components/run-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -73,6 +75,9 @@ export function TasksRoute() {
   // than started outright: its prompt most likely has `{{event}}` in it, and a run with nothing
   // there is a test of half of it.
   const [askFor, setAskFor] = useState<TaskFieldsFragment | null>(null);
+
+  // The task whose missed runs are being looked for, if any.
+  const [findFor, setFindFor] = useState<TaskFieldsFragment | null>(null);
 
   const run = useRunTask();
   const startRun = useStartRun(run);
@@ -193,6 +198,14 @@ export function TasksRoute() {
                             </>
                           )}
                           <Button
+                            aria-label="Find missed runs…"
+                            hint="Find missed runs…"
+                            variant="outline"
+                            size="icon"
+                            onClick={() => setFindFor(task)}
+                            iconSlot={<CalendarSearch />}
+                          />
+                          <Button
                             aria-label="Edit"
                             variant="outline"
                             size="icon"
@@ -263,6 +276,8 @@ export function TasksRoute() {
               onRun={(request) => startRun(askFor.id, request)}
             />
           ) : null}
+
+          {findFor ? <MissedRunsDialog task={findFor} onClose={() => setFindFor(null)} /> : null}
         </>
       }
     />

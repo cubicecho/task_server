@@ -151,6 +151,23 @@ mutation BackfillTask(
   }
 }
 
+query MissedRuns($taskId: String!, $from: String!, $to: String!) {
+  missedRuns(taskId: $taskId, from: $from, to: $to) {
+    days
+    checkedFrom
+  }
+}
+
+# One queued run per day given. Answers at once with what it queued; the runs follow.
+mutation RunMissedRuns($taskId: String!, $days: [String!]!, $parallel: Boolean) {
+  runMissedRuns(taskId: $taskId, days: $days, parallel: $parallel) {
+    queued {
+      id
+    }
+    skipped
+  }
+}
+
 # What to put in the body box before anyone types in it: the last body this task actually saw.
 # Read when the box opens rather than with the task list — one payload is wanted at a time, and
 # the list is polled.
