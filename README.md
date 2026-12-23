@@ -198,6 +198,16 @@ ran". A range ends today at the latest and covers at
 most 366 days, and a task with no enabled cron trigger is refused: with no schedule there is no
 day it would have run on, so it is caught up a day at a time.
 
+To find out which days were missed first, press **Find missed runs** on a task (or ask
+`missedRuns`). Give it a past period and it lists the days an enabled cron trigger was due on that
+have no run, or only `skipped` ones; a day that ran and failed, or was run by hand, is not missed.
+Looking starts nothing. From the list you can queue exactly those days (`runMissedRuns`), or close
+it. The check reads the triggers as they are now, each in its own timezone and from when it was
+created, so a schedule you have since edited, or a time the task was switched off, is not known
+to it. Days older than **Keep runs for** are left out, since a deleted run looks like a missed
+one; if you raised that setting recently, days already deleted under the old one can still be
+listed.
+
 Flows are capped at 64 executed steps and 8 levels of nesting per run, which is what stops a
 mis-parented tree from running away. Edit one on a task's page, either as cards or as YAML —
 the two are the same tree, and the text tab keeps step ids, so a round trip through it leaves
