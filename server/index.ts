@@ -4,13 +4,14 @@ import path from "node:path";
 import express from "express";
 import { createYoga } from "graphql-yoga";
 import { mountClientApp } from "./client-app.ts";
+import { crossOriginOptions } from "./cors.ts";
 import { ensureSchema } from "./db/migrate.ts";
 import { mountDiscovery } from "./discovery/endpoints.ts";
 import * as lan from "./discovery/lan.ts";
 import type { GraphContext } from "./graphql/permissions.ts";
 import { schema } from "./graphql/schema.ts";
 import { mcpHandler, mountMcp } from "./mcp-endpoint.ts";
-import { PORT, ROOT } from "./paths.ts";
+import { CORS_ORIGINS, PORT, ROOT } from "./paths.ts";
 import { persistCapabilities, restoreCapabilities } from "./runner/capabilities.ts";
 import { mcp } from "./runner/mcp.ts";
 import { drainQueue } from "./runner/run.ts";
@@ -46,6 +47,7 @@ const yoga = createYoga({
   schema,
   graphqlEndpoint: "/graphql",
   context: { caller: "operator" } satisfies GraphContext,
+  ...crossOriginOptions(CORS_ORIGINS),
 });
 app.use(yoga.graphqlEndpoint, yoga);
 

@@ -1,4 +1,6 @@
-# Tags a release and pushes the image to GHCR and Docker Hub.
+# Tags a release and pushes the images to GHCR and Docker Hub: the server with
+# its dashboard as `latest` and the version, and the server alone as
+# `latest-headless` and `<version>-headless`.
 #
 # ghcr.io needs no setup at all: the GITHUB_TOKEN this workflow already has can
 # push to it. Docker Hub is optional — set DOCKERHUB_USERNAME (the account that
@@ -93,14 +95,22 @@ jobs:
           # ghcr.io rejects an uppercase path; the owner half of the repo name is
           # free to have one, so it is lowercased here rather than assumed.
           repo=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          # The headless image is the same tags with `-headless` on the end, so both lists are
+          # written by one function and cannot disagree about where an image goes.
+          tags() {
+            echo "ghcr.io/${repo}:latest$1"
+            echo "ghcr.io/${repo}:${VERSION}$1"
+            if [ -n "$DOCKERHUB_USERNAME" ]; then
+              echo "${DOCKERHUB_USERNAME}/task-server:latest$1"
+              echo "${DOCKERHUB_USERNAME}/task-server:${VERSION}$1"
+            fi
+          }
           {
             echo 'tags<<TAGS_EOF'
-            echo "ghcr.io/${repo}:latest"
-            echo "ghcr.io/${repo}:${VERSION}"
-            if [ -n "$DOCKERHUB_USERNAME" ]; then
-              echo "${DOCKERHUB_USERNAME}/task-server:latest"
-              echo "${DOCKERHUB_USERNAME}/task-server:${VERSION}"
-            fi
+            tags ''
+            echo TAGS_EOF
+            echo 'headless_tags<<TAGS_EOF'
+            tags '-headless'
             echo TAGS_EOF
           } >> "$GITHUB_OUTPUT"
 
@@ -127,8 +137,26 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          target: runtime
           push: true
           tags: ${{ steps.targets.outputs.tags }}
           # Shares a cache with the CI build of the same Dockerfile.
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # After the full image, so a failure here costs only the -headless tags of a release that
+      # has already gone out. It reads the full build's cache as well as its own, since every
+      # stage up to the typecheck is shared, and writes under a scope of its own so neither
+      # build overwrites the other's cache manifest.
+      - name: Build and push the headless image
+        if: steps.publish.outputs.go == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime-headless
+          push: true
+          tags: ${{ steps.targets.outputs.headless_tags }}
+          cache-from: |
+            type=gha
+            type=gha,scope=headless
+          cache-to: type=gha,mode=max,scope=headless

@@ -84,6 +84,89 @@ jobs:
           docker logs task-server-ci
           exit 1
 
+      - name: Image size
+        run: docker image ls task-server:ci --format 'task-server:ci is {{.Size}}' >> "$GITHUB_STEP_SUMMARY"
+
+  # The image without the dashboard, which a release pushes as -headless. It shares every stage
+  # up to the typecheck with the one above, so what this job is for is what differs: no dist/,
+  # a 404 where the dashboard would be, and the CORS a dashboard elsewhere needs.
+  docker-headless:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime-headless
+          push: false
+          load: true
+          tags: task-server:ci-headless
+          cache-from: |
+            type=gha
+            type=gha,scope=headless
+          cache-to: type=gha,mode=max,scope=headless
+
+      - name: The container boots and answers
+        run: |
+          docker run -d --name task-server-headless -p 8787:8787 \
+            -e CORS_ORIGINS=https://symphony.example task-server:ci-headless
+          for _ in $(seq 1 30); do
+            if curl -fsS -X POST localhost:8787/graphql \
+              -H 'content-type: application/json' \
+              -d '{"query":"{ tasks { id } }"}' > /dev/null; then
+              echo 'server answered'
+              exit 0
+            fi
+            sleep 1
+          done
+          echo '::error::the container never answered on :8787'
+          docker logs task-server-headless
+          exit 1
+
+      - name: Only the API is served
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          for path in / /tasks/x; do
+            status=$(curl -s -o /dev/null -w '%{http_code}' "localhost:8787$path")
+            [ "$status" = 404 ] || fail "GET $path answered $status, not 404"
+          done
+          docker exec task-server-headless test ! -e /app/dist || fail 'the image has a dist/'
+          docker exec task-server-headless test -s /app/schema.graphql \
+            || fail 'the image has no schema.graphql'
+
+      - name: Introspection answers in production
+        run: |
+          curl -fsS -X POST localhost:8787/graphql -H 'content-type: application/json' \
+            -d '{"query":"{ __schema { queryType { name } } }"}' | tee schema.json
+          grep -q '"name":"Query"' schema.json
+
+      - name: Only the configured origin passes CORS
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          # The access-control-allow-origin a preflight from $2 to $1 is answered with, if any.
+          allowed() {
+            curl -s -o /dev/null -D - -X OPTIONS "localhost:8787$1" \
+              -H "origin: $2" -H 'access-control-request-method: POST' \
+              -H 'access-control-request-headers: content-type' \
+              | tr -d '\r' | grep -i '^access-control-allow-origin:' | cut -d' ' -f2
+          }
+          [ "$(allowed /graphql https://symphony.example)" = https://symphony.example ] \
+            || fail 'the configured origin was refused on /graphql'
+          [ -z "$(allowed /graphql https://other.example)" ] \
+            || fail 'an unlisted origin was allowed on /graphql'
+          [ -z "$(allowed /mcp https://symphony.example)" ] \
+            || fail '/mcp answered CORS'
+
+      - name: Image size
+        run: |
+          docker image ls task-server:ci-headless --format 'task-server:ci-headless is {{.Size}}' \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Logs, if it did not
+        if: failure()
+        run: docker logs task-server-headless
+
   # The tests run on PGlite, which is postgres but not a postgres *server*: it
   # says nothing about the node-postgres driver, the connection URL, or a boot
   # that has to wait for a database in another container. The compose file is
