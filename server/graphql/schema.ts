@@ -902,6 +902,7 @@ const baseSchema = new GraphQLSchema({
           "and its place in that arm are all relative to its siblings — so it is written as a " +
           "whole rather than a row at a time. Steps sent back with their existing ids are " +
           "edited in place and keep the run history that points at them; the rest are replaced. " +
+          "A flow with more steps than the server's limit allows is refused. " +
           "Pass an empty list to run the task's own prompt and nothing else.",
         args: {
           taskId: { type: new GraphQLNonNull(GraphQLString) },
@@ -921,7 +922,8 @@ const baseSchema = new GraphQLSchema({
             );
           }
 
-          const rows = flattenSteps(args.taskId, args.steps);
+          const { maxStepsPerTask } = await loadSettings();
+          const rows = flattenSteps(args.taskId, args.steps, maxStepsPerTask);
           const foreign = await foreignIds(args.taskId, rows);
           if (foreign.length) {
             throw refusal(

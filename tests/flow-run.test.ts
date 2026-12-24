@@ -1,7 +1,15 @@
 import { type GraphQLSchema, graphql } from "graphql";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { type ChatBody, completion, replyWith, userPrompt } from "./fixtures/sse.ts";
-import { dataDir, type FakeModel, fakeModel, until, useModel } from "./helpers.ts";
+import {
+  capSteps,
+  dataDir,
+  type FakeModel,
+  fakeModel,
+  refusalCode,
+  until,
+  useModel,
+} from "./helpers.ts";
 
 // The schema and the runner are built against the live tables at import time, so the database
 // has to be pointed somewhere disposable before anything under server/ is loaded.
@@ -55,6 +63,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await settingsPrompt("");
+  await capSteps(64);
   replies = [];
   prompts = [];
   systems = [];
@@ -419,8 +428,9 @@ test("a profile's system prompt sits between the settings' and the task's", asyn
 });
 
 test("a task saved with as many steps as the cap allows runs to the end", async () => {
+  await capSteps(3);
   const { id: taskId } = await task("full", "start");
-  const saved = await saveFlow(taskId, 64);
+  const saved = await saveFlow(taskId, 3);
   expect(saved.errors).toBeUndefined();
 
   const run = await runner.runTask(taskId);
@@ -428,5 +438,18 @@ test("a task saved with as many steps as the cap allows runs to the end", async 
   expect(run.error).toBe("");
   expect(run.status).toBe("ok");
   // The task's own prompt runs as well, and is not one of the steps the cap counts.
-  expect(await stepsOf(run.id)).toHaveLength(65);
+  expect(await stepsOf(run.id)).toHaveLength(4);
+});
+
+test("a task over a lowered cap still runs, and is refused the next time its flow is saved", async () => {
+  const { id: taskId } = await task("over", "start");
+  await saveFlow(taskId, 3);
+  await capSteps(2);
+
+  const run = await runner.runTask(taskId);
+  expect(run.status).toBe("ok");
+  expect(await stepsOf(run.id)).toHaveLength(4);
+
+  const again = await saveFlow(taskId, 3);
+  expect(refusalCode(again)).toBe("BAD_STEPS");
 });

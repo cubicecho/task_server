@@ -17,6 +17,7 @@ const ROW: SettingsFieldsFragment = {
   maxTokens: 4096,
   temperature: 0.2,
   maxToolIterations: 20,
+  maxStepsPerTask: 64,
   toolDiscovery: SettingsToolDiscoveryEnum.Eager,
   toolSelectModel: "",
   toolExecution: SettingsToolExecutionEnum.Sequential,

@@ -304,6 +304,10 @@ export const COLUMN_DOCS: ColumnDocs = {
       "How many runs may be in flight at once, across every task. A trigger that fires with no " +
       "slot free leaves a `queued` run, which starts when one comes back; a person or an agent " +
       "asking for a run is refused on the spot instead. Zero lifts the limit.",
+    maxStepsPerTask:
+      "How many steps a task may have, not counting its own prompt. Checked when its steps are " +
+      "saved, so lowering it does not stop a task that already has more from running. Zero " +
+      "lifts the limit.",
     lanAdvertise:
       "Announce this server's MCP endpoint on the local network over mDNS, so other tools can " +
       "find it. There is no authentication here: anyone who finds it can use it.",

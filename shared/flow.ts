@@ -31,8 +31,6 @@ export const sameCase = (a: string, b: string) => a.trim().toLowerCase() === b.t
 
 /** How deep the arms may nest. */
 export const MAX_DEPTH = 8;
-/** How many steps a task may be saved with, its own prompt not counted. */
-export const MAX_STEPS = 64;
 
 export type StepKind = (typeof KINDS)[number];
 export type StepContext = (typeof CONTEXTS)[number];

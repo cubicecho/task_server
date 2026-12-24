@@ -1,13 +1,6 @@
 import { and, eq, getTableColumns, inArray, notInArray, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
-import {
-  CONTEXTS,
-  DEFAULT_BRANCH,
-  KINDS,
-  MAX_DEPTH,
-  MAX_STEPS,
-  sameCase,
-} from "../../shared/flow.ts";
+import { CONTEXTS, DEFAULT_BRANCH, KINDS, MAX_DEPTH, sameCase } from "../../shared/flow.ts";
 import { db } from "../db/client.ts";
 import { steps, tasks } from "../db/schema.ts";
 import { refusal } from "./errors.ts";
@@ -56,8 +49,11 @@ function reject(message: string): never {
  *
  * Pre-order, so a parent is always written before the children that reference it: the foreign
  * key is checked as each row goes in, not at the end of the transaction.
+ *
+ * `maxSteps` is `settings.maxStepsPerTask`: it counts every step here, nested ones included, and
+ * not the task's own prompt, which is no row. Zero is no limit.
  */
-export function flattenSteps(taskId: string, input: StepInput[]): NewStep[] {
+export function flattenSteps(taskId: string, input: StepInput[], maxSteps: number): NewStep[] {
   const rows: NewStep[] = [];
   const ids = new Set<string>();
 
@@ -67,8 +63,12 @@ export function flattenSteps(taskId: string, input: StepInput[]): NewStep[] {
     }
 
     list.forEach((item, index) => {
-      if (rows.length >= MAX_STEPS) {
-        reject(`A task cannot have more than ${MAX_STEPS} steps.`);
+      const isFull = maxSteps > 0 && rows.length >= maxSteps;
+      if (isFull) {
+        reject(
+          `A task cannot have more than ${maxSteps} ${maxSteps === 1 ? "step" : "steps"}. ` +
+            "The limit is a server setting.",
+        );
       }
 
       const kind = KINDS.find((option) => option === (item.kind ?? "agent"));

@@ -198,8 +198,14 @@ ran". A range ends today at the latest and covers at
 most 366 days, and a task with no enabled cron trigger is refused: with no schedule there is no
 day it would have run on, so it is caught up a day at a time.
 
-A flow is saved with at most 64 steps, the task's own prompt not counted, and 8 levels of
-nesting. A run walks the tree once, so it never executes more steps than the task has. Edit one on a task's page, either as cards or as YAML —
+**Max steps per task** in **Settings** (`maxStepsPerTask`, 64 by default) is how many steps a
+task may be saved with. Steps inside a decision's arms count, the task's own prompt does not, and
+zero lifts the limit. It is checked when a flow is saved, not when it runs: a task that is over a
+lowered limit still runs, and is refused the next time its flow is saved. A run walks the tree
+once, so it never executes more steps than the task has. Nesting stops at 8 levels, which is
+fixed.
+
+Edit a flow on a task's page, either as cards or as YAML —
 the two are the same tree, and the text tab keeps step ids, so a round trip through it leaves
 the run history attached. Over the API it is one mutation, `setTaskSteps(taskId:, steps:)`,
 which validates and writes the whole tree in a single transaction and refuses while the task is
