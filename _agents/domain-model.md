@@ -56,7 +56,7 @@ identity (`server/graphql/permissions.ts::Caller`).
 
 | Actor | Is | Reaches the system through | May change |
 |---|---|---|---|
-| Operator | Whoever has the web app open, or calls the API directly | `/graphql` | Tasks, triggers, steps, agents, MCP servers and settings, one row at a time. API keys, which can be written and never read. Starts, stops and backfills runs. Deletes runs and run steps, but never creates or edits them. |
+| Operator | Whoever has the web app open, or calls the API directly | `/graphql` | Tasks, triggers, steps, agents, MCP servers and settings, one row at a time. A task's whole flow, and an imported agent with the MCP servers picked from its bundle, in one write. API keys, which can be written and never read. Starts, stops and backfills runs. Deletes runs and run steps, but never creates or edits them. |
 | Visiting agent | An outside AI client using this server's tools | `/mcp` | Tasks and triggers, a task's whole flow, and which agent a task names. Starts, stops and backfills runs. Cannot read or change settings, agents or MCP servers, and cannot delete runs. |
 | Webhook sender | Any program that knows a webhook id | `POST /webhooks/<id>` | Nothing directly. It fires the event triggers with that id, and its payload is kept on the run. |
 | Server | This process, acting on its own | Scheduler, runner, queue, retention and startup | Runs, run steps and artifacts: it is the only writer of their contents. Deletes runs past retention. Ends runs a restart cut off. |
@@ -134,7 +134,7 @@ schedule after each write. For event triggers it is asked at each delivery, in
 |---|---|
 | While a task has a run going, the server shall start no other run of it, unless all of them are parallel. | `server/runner/run.ts::claim`. Tests: `tests/concurrency.test.ts`. |
 | While as many runs are going as the run limit allows, the server shall start no other. A limit of zero is no limit. | `server/runner/run.ts::claim`. Tests: `tests/concurrency.test.ts`. |
-| When a trigger fires at a busy task, the server shall record a skipped run, and count further firings into the same run on that row. | `server/runner/run.ts::fireTask`. Tests: `tests/fire-task.test.ts`. |
+| When a trigger fires at a busy task, the server shall record a skipped run, and count further firings into the same run on that row. | `server/runner/run.ts::fireTask`. Tests: `tests/fire-task.test.ts`. Firings that arrive at the same moment can each record a skipped run: nothing in the database prevents it. |
 | When a trigger fires at a full server, the server shall queue a run, or count the firing on the run that trigger already has waiting and keep the newest payload. | `server/runner/run.ts::fireTask`. Tests: `tests/concurrency.test.ts`. Firings that arrive at the same moment can each queue a run: nothing in the database prevents it. |
 | When a slot frees up, the server shall start the run that has waited longest among those whose task can take it. | `server/runner/run.ts::drainQueue`. Tests: `tests/concurrency.test.ts`. |
 | If a queued run's task is disabled when its turn comes, then the server shall finish it as skipped. | `server/runner/run.ts::drainQueue`. Tests: `tests/concurrency.test.ts`. |
@@ -146,7 +146,7 @@ schedule after each write. For event triggers it is asked at each delivery, in
 
 | Invariant | Enforced by |
 |---|---|
-| When a flow is saved, the server shall store all of it or none of it, and refuse one that nests too deep, has too many steps or has a step with no prompt. | `server/graphql/steps.ts::flattenSteps` checks it. `server/graphql/steps.ts::writeTaskSteps` writes it in one transaction. The limits are `shared/flow.ts::MAX_DEPTH` and `shared/flow.ts::MAX_STEPS`. Tests: `tests/graphql.test.ts`. The operator's single-step writes skip these checks. |
+| When a flow is saved, the server shall store all of it or none of it, and refuse one that nests too deep, has too many steps or has a step with no prompt. | `server/graphql/steps.ts::flattenSteps` checks it. `server/graphql/steps.ts::writeTaskSteps` writes it in one transaction. The limits are `shared/flow.ts::MAX_DEPTH` and `shared/flow.ts::MAX_STEPS`. Tests: `tests/graphql.test.ts`, for a step with no prompt. No test covers the depth and step limits. The operator's single-step writes skip these checks. |
 | The server shall execute at most 64 steps in one run, the task's own prompt included. | `server/runner/flow.ts::runFlow`, with `shared/flow.ts::MAX_STEPS`. No test. |
 | If a decision's answer matches none of its cases and it has no default arm, then the server shall fail the run. | `server/runner/flow.ts::runFlow`. Tests: `tests/flow-run.test.ts`. |
 | If a resource named in a step's prompt cannot be read, then the server shall fail the step before asking the model. | `server/runner/prompt-resources.ts::readPromptResources`. Tests: `tests/prompt-resources.test.ts`. |
@@ -169,7 +169,7 @@ schedule after each write. For event triggers it is asked at each delivery, in
 | If a model calls a tool outside its run's server scope, then the server shall refuse the call as if the tool did not exist. | The scope passed to the pool in `server/runner/agent.ts::runAgent`. Tests: `tests/agents.test.ts`. |
 | If importing an agent spec would leave a narrowed server scope empty, then the server shall refuse the import, because an empty scope means every server. | `server/graphql/agent-spec.ts::planImport`. Tests: `tests/agent-spec.test.ts`. |
 | If a visiting agent asks for settings, agents or MCP servers, then the server shall refuse. | `server/graphql/permissions.ts::permissions`. Tests: `tests/permissions.test.ts`. |
-| The server shall refuse every write that could change many rows at once, whoever asks. | `server/graphql/permissions.ts::permissions`. Tests: `tests/permissions.test.ts`. |
+| The server shall refuse every bulk create, update or delete of a table's rows, whoever asks. | `server/graphql/permissions.ts::permissions`. Tests: `tests/permissions.test.ts`. |
 
 ### History
 
