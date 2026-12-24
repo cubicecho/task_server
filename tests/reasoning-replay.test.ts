@@ -73,7 +73,7 @@ const replayed = async (reasoningReplay: Settings["reasoningReplay"]) => {
   const result = await runAgent({
     config: settingsRow({ baseUrl: model.baseUrl, reasoningReplay }),
     model: "fake",
-    systemPrompt: "",
+    hostPrompt: "",
     prompt: "go",
   });
   expect(result.output).toBe("done");

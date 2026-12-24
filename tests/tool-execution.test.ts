@@ -76,7 +76,7 @@ const run = async (over: Partial<Settings>) => {
   const result = await runAgent({
     config: settingsRow({ baseUrl: model.baseUrl, ...over }),
     model: "fake",
-    systemPrompt: "be brief",
+    hostPrompt: "be brief",
     prompt: "go",
   });
   expect(result.output).toBe("done");

@@ -60,10 +60,10 @@ export interface AgentOptions {
    * The settings' and the profile's system prompt: the host's half. See `system-prompt.ts`. An
    * ai-router agent is sent it as the leading system message.
    */
-  systemPrompt: string;
+  hostPrompt: string;
   /**
    * What the task and the step add after it, with the run's own instructions last. A plain model
-   * reads it after `systemPrompt` in one text; an agent is sent it as the `task` prompt part.
+   * reads it after `hostPrompt` in one text; an agent is sent it as the `task` prompt part.
    */
   taskPrompt?: string;
   prompt: string;
@@ -122,7 +122,7 @@ const taskPart = (content: string): AppPart => ({ role: "system", name: "task", 
 export async function runAgent({
   config,
   model,
-  systemPrompt,
+  hostPrompt,
   taskPrompt = "",
   prompt,
   exchange,
@@ -199,7 +199,7 @@ export async function runAgent({
               : {}),
           },
       // An agent is told the two halves apart; a plain model reads them as one text.
-      systemPrompt: remote ? systemPrompt : joinPrompts([systemPrompt, taskPrompt]),
+      systemPrompt: remote ? hostPrompt : joinPrompts([hostPrompt, taskPrompt]),
       // The context goes on the step's one question and stays there for the step's whole loop: a
       // run keeps no transcript, so there is no stored message it could leak into. What is said
       // above it is set once in `hooks.ts`, which is the only place a context comes from.

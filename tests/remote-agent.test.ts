@@ -122,7 +122,7 @@ async function runOn(config: Settings, servers?: ReadonlySet<string>) {
   const result = await runAgent({
     config,
     model: "personal-finance",
-    systemPrompt: "you run on a schedule",
+    hostPrompt: "you run on a schedule",
     prompt: "what is due this week?",
     servers,
     onEvent: (each) => events.push(each),
@@ -236,7 +236,7 @@ test("a step on an agent sends the task's half of the system prompt as a part of
   await runAgent({
     config: onRouter(),
     model: "personal-finance",
-    systemPrompt: "you run on a schedule",
+    hostPrompt: "you run on a schedule",
     taskPrompt: "reply in French",
     prompt: "what is due this week?",
   });

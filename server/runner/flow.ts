@@ -482,7 +482,7 @@ export async function runFlow({
       const agentResult = await runAgent({
         config,
         model: modelFor(plan),
-        systemPrompt: stacked.host,
+        hostPrompt: stacked.host,
         taskPrompt,
         prompt: turn.prompt,
         exchange: plan.name,

@@ -28,7 +28,7 @@ test("returns the reply and sums usage across turns", async () => {
   const result = await runAgent({
     config: config(),
     model: "fake",
-    systemPrompt: "be brief",
+    hostPrompt: "be brief",
     prompt: "go",
   });
 
@@ -47,7 +47,7 @@ test("reports the run as it happens, tokens and tool calls alike", async () => {
   await runAgent({
     config: config(),
     model: "fake",
-    systemPrompt: "",
+    hostPrompt: "",
     prompt: "go",
     onEvent: (event) => events.push(event as (typeof events)[number]),
   });
@@ -68,13 +68,13 @@ test("gives up once it has spent its tool iterations", async () => {
   replies = [toolCall("missing__a"), toolCall("missing__b"), toolCall("missing__c")];
 
   await expect(
-    runAgent({ config: config(), model: "fake", systemPrompt: "", prompt: "loop" }),
+    runAgent({ config: config(), model: "fake", hostPrompt: "", prompt: "loop" }),
   ).rejects.toThrow(/3 tool iterations/);
 });
 
 test("refuses to run without a model", async () => {
   const { runAgent } = await import("../server/runner/agent.ts");
   await expect(
-    runAgent({ config: config(), model: "", systemPrompt: "", prompt: "go" }),
+    runAgent({ config: config(), model: "", hostPrompt: "", prompt: "go" }),
   ).rejects.toThrow(/No model selected/);
 });

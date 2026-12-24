@@ -48,7 +48,7 @@ const run = async (over: Partial<Settings> = {}) => {
   return runAgent({
     config: config(over),
     model: "fake",
-    systemPrompt: "be brief",
+    hostPrompt: "be brief",
     prompt: "say hello",
     onEvent: (event) => events.push(event),
   });

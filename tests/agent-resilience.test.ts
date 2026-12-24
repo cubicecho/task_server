@@ -96,7 +96,7 @@ const config = (over: Partial<Settings> = {}) => settingsRow({ baseUrl: model.ba
 
 const run = async (over: Partial<Settings> = {}) => {
   const { runAgent } = await import("../server/runner/agent.ts");
-  return runAgent({ config: config(over), model: "fake", systemPrompt: "", prompt: "go" });
+  return runAgent({ config: config(over), model: "fake", hostPrompt: "", prompt: "go" });
 };
 
 test("a busy endpoint is waited out and the run still finishes", async () => {
@@ -174,7 +174,7 @@ test("a prompt the model cannot read is refused before it is sent", async () => 
   const refused = runAgent({
     config: config(),
     model: "fake",
-    systemPrompt: "",
+    hostPrompt: "",
     prompt: "word ".repeat(40_000),
   });
   await expect(refused).rejects.toMatchObject({ name: "ContextOverflow" });
