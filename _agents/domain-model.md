@@ -57,11 +57,14 @@ identity (`server/graphql/permissions.ts::Caller`).
 | Actor | Is | Reaches the system through | May change |
 |---|---|---|---|
 | Operator | Whoever has the web app open, or calls the API directly | `/graphql` | Tasks, triggers, steps, agents, MCP servers and settings, one row at a time. A task's whole flow, and an imported agent with the MCP servers picked from its bundle, in one write. API keys, which can be written and never read. Starts, stops and backfills runs. Deletes runs and run steps, but never creates or edits them. |
-| Visiting agent | An outside AI client using this server's tools | `/mcp` | Tasks and triggers, a task's whole flow, and which agent a task names. Starts, stops and backfills runs. Cannot read or change settings, agents or MCP servers, and cannot delete runs. |
+| Visiting agent | An outside AI client using this server's tools | `/mcp` | Tasks and triggers, a task's whole flow, and which agent a task names. Starts, stops and backfills runs. Cannot read or change settings, agents or MCP servers, and cannot delete a run directly. |
 | Webhook sender | Any program that knows a webhook id | `POST /webhooks/<id>` | Nothing directly. It fires the event triggers with that id, and its payload is kept on the run. |
 | Server | This process, acting on its own | Scheduler, runner, queue, retention and startup | Runs, run steps and artifacts: it is the only writer of their contents. Deletes runs past retention. Ends runs a restart cut off. |
 | Model | The language model a step runs on | The step's request | Nothing directly. It chooses the tool calls and a decision's case, and its reply becomes the output. |
 | MCP server | A program this server connects to for tools | The connection pool | Nothing directly. The server records its results, resource links, logs and questions on the run step. |
+
+Deleting a task deletes its triggers, flow and runs with it, whoever deletes it. So a visiting
+agent can remove a task's run history that way.
 
 ## Lifecycles
 
