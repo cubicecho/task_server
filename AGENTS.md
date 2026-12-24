@@ -14,6 +14,11 @@ When the question is what to build or adopt *next* rather than how this works to
 Single package, no workspaces: `server/` (Express 5 + graphql-yoga + Drizzle), `web/` (Vite +
 React 19 + TanStack Router/Query + shadcn), `tests/` (Vitest).
 
+## Project notes
+
+- [Domain model](_agents/domain-model.md): concepts, actors, lifecycles, invariants, glossary. Name
+  things in its terms, and update it in the commit that changes a concept.
+
 ## Commands
 
 ```bash
