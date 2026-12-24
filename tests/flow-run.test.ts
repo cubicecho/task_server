@@ -1,3 +1,4 @@
+import { type GraphQLSchema, graphql } from "graphql";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { type ChatBody, completion, replyWith, userPrompt } from "./fixtures/sse.ts";
 import { dataDir, type FakeModel, fakeModel, until, useModel } from "./helpers.ts";
@@ -23,6 +24,7 @@ let client: typeof import("../server/db/client.ts");
 let tables: typeof import("../server/db/schema.ts");
 let runner: typeof import("../server/runner/run.ts");
 let cron: typeof import("../server/scheduler/cron.ts");
+let schema: GraphQLSchema;
 
 beforeAll(async () => {
   model = await fakeModel((body, response) => {
@@ -42,6 +44,7 @@ beforeAll(async () => {
   tables = await import("../server/db/schema.ts");
   runner = await import("../server/runner/run.ts");
   cron = await import("../server/scheduler/cron.ts");
+  schema = (await import("../server/graphql/schema.ts")).schema;
   await useModel(model);
 });
 
@@ -82,6 +85,19 @@ const addStep = async (values: Partial<typeof tables.steps.$inferInsert> & { tas
   const [row] = await client.db.insert(tables.steps).values(values).returning();
   return row;
 };
+
+/** Saves a flow of `count` steps through the API, one after another. */
+const saveFlow = (taskId: string, count: number) =>
+  graphql({
+    schema,
+    source: `mutation Save($taskId: String!, $steps: [StepInput!]!) {
+      setTaskSteps(taskId: $taskId, steps: $steps) { id }
+    }`,
+    variableValues: {
+      taskId,
+      steps: Array.from({ length: count }, (_, at) => ({ name: `step ${at}`, prompt: "go on" })),
+    },
+  });
 
 /** The run's own account of what it did, in the order it did it. */
 async function stepsOf(runId: string) {
@@ -400,4 +416,17 @@ test("a profile's system prompt sits between the settings' and the task's", asyn
 
   await runner.runTask(taskId);
   expect(systems[0]).toBe("You run on a schedule.\n\nCite what you read.\n\nReply in French.");
+});
+
+test("a task saved with as many steps as the cap allows runs to the end", async () => {
+  const { id: taskId } = await task("full", "start");
+  const saved = await saveFlow(taskId, 64);
+  expect(saved.errors).toBeUndefined();
+
+  const run = await runner.runTask(taskId);
+
+  expect(run.error).toBe("");
+  expect(run.status).toBe("ok");
+  // The task's own prompt runs as well, and is not one of the steps the cap counts.
+  expect(await stepsOf(run.id)).toHaveLength(65);
 });

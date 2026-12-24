@@ -29,8 +29,9 @@ export const DEFAULT_BRANCH = "default";
  */
 export const sameCase = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** How deep the arms may nest, and how many steps one run may execute. */
+/** How deep the arms may nest. */
 export const MAX_DEPTH = 8;
+/** How many steps a task may be saved with, its own prompt not counted. */
 export const MAX_STEPS = 64;
 
 export type StepKind = (typeof KINDS)[number];

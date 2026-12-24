@@ -198,8 +198,8 @@ ran". A range ends today at the latest and covers at
 most 366 days, and a task with no enabled cron trigger is refused: with no schedule there is no
 day it would have run on, so it is caught up a day at a time.
 
-Flows are capped at 64 executed steps and 8 levels of nesting per run, which is what stops a
-mis-parented tree from running away. Edit one on a task's page, either as cards or as YAML —
+A flow is saved with at most 64 steps, the task's own prompt not counted, and 8 levels of
+nesting. A run walks the tree once, so it never executes more steps than the task has. Edit one on a task's page, either as cards or as YAML —
 the two are the same tree, and the text tab keeps step ids, so a round trip through it leaves
 the run history attached. Over the API it is one mutation, `setTaskSteps(taskId:, steps:)`,
 which validates and writes the whole tree in a single transaction and refuses while the task is
