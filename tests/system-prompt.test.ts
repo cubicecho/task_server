@@ -173,10 +173,8 @@ const UPGRADED: Upgraded[] = [
   { title: "the task is on no agent", task: replace("T"), row: replace("T"), told: "T" },
 ];
 
-test("the upgrade carries an agent's prompt onto its tasks, which are told what they were", async () => {
-  const pg = new PGlite();
-  const carrying = firstWith(CARRYING);
-  await migrate(pg, MIGRATIONS.slice(0, carrying));
+/** Writes each case's agent, where it has one, and its task, both named by the case's title. */
+async function seedUpgraded(pg: PGlite) {
   for (const { title, agent, task } of UPGRADED) {
     if (agent) {
       await pg.query(
@@ -191,6 +189,13 @@ test("the upgrade carries an agent's prompt onto its tasks, which are told what 
       [title, agent ? title : null, task.text, task.replace],
     );
   }
+}
+
+test("the upgrade carries an agent's prompt onto its tasks, which are told what they were", async () => {
+  const pg = new PGlite();
+  const carrying = firstWith(CARRYING);
+  await migrate(pg, MIGRATIONS.slice(0, carrying));
+  await seedUpgraded(pg);
 
   await migrate(pg, MIGRATIONS.slice(carrying));
 

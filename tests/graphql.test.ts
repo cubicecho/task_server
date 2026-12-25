@@ -179,19 +179,25 @@ test("a broken MCP config is reported, not thrown", async () => {
 const CREATE_SERVER = `
   mutation ($values: CreateMcpServerInput!) { createMcpServer(values: $values) { id hooks } }`;
 
-test("an MCP server the pool could not use as written is refused", async () => {
-  const create = (values: Record<string, unknown>) =>
-    graphql({ schema, source: CREATE_SERVER, variableValues: { values } });
+test.each([
+  {
+    title: "a stdio server with no command",
+    values: { slug: "nocommand", transport: "stdio" },
+    expected: "BAD_MCP_SERVER",
+  },
+  {
+    title: "a hook on an event that does not exist",
+    values: {
+      slug: "badhook",
+      command: "no-such-mcp-server",
+      hooks: [{ id: "h", on: "never" }],
+    },
+    expected: "BAD_HOOKS",
+  },
+])("an MCP server the pool could not use is refused: $title", async ({ values, expected }) => {
+  const result = await graphql({ schema, source: CREATE_SERVER, variableValues: { values } });
 
-  const noCommand = await create({ slug: "nocommand", transport: "stdio" });
-  expect(refusalCode(noCommand)).toBe("BAD_MCP_SERVER");
-
-  const badHook = await create({
-    slug: "badhook",
-    command: "no-such-mcp-server",
-    hooks: [{ id: "h", on: "never" }],
-  });
-  expect(refusalCode(badHook)).toBe("BAD_HOOKS");
+  expect(refusalCode(result)).toBe(expected);
 });
 
 test("an MCP server with a beforeCompact hook is stored with it", async () => {
