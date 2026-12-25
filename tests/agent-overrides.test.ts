@@ -28,3 +28,37 @@ test("a profile is summarised by the columns it sets, and a zero is one of them"
 
   expect(said).toEqual(["qwen3", "4 tool steps", "0 retries"]);
 });
+
+test("a profile that sets every column is said to override each, in the form's order", () => {
+  const said = overrides({
+    baseUrl: "http://box/v1",
+    model: "qwen3",
+    reasoningReplay: "tool_loop",
+    maxTokens: 0,
+    temperature: 0.5,
+    maxToolIterations: 4,
+    toolDiscovery: "ondemand",
+    toolSelectModel: "small",
+    toolExecution: "auto",
+    serverInstructions: "off",
+    compactionModel: "tiny",
+    requestTimeoutSeconds: 30,
+    maxRetries: 2,
+  });
+
+  expect(said).toEqual([
+    "http://box/v1",
+    "qwen3",
+    "thinking sent back in tool calls",
+    "0 tokens",
+    "temp 0.5",
+    "4 tool steps",
+    "ondemand",
+    "picks tools with small",
+    "reads in parallel",
+    "no server instructions",
+    "compacts with tiny",
+    "30s of silence",
+    "2 retries",
+  ]);
+});
