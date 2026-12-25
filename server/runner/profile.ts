@@ -35,7 +35,12 @@ type ReplayColumn = Settings["reasoningReplay"];
 export const replayPolicy = (column: ReplayColumn): ReasoningReplay =>
   column === "tool_loop" ? ReasoningReplay.ToolLoop : column;
 
-/** The other way, for what comes back from the resolver. */
+/**
+ * A replay policy as the settings column spells it.
+ *
+ * @param policy - agent-core's word, as the resolver answers it.
+ * @returns The column's word, which differs only for `tool_loop`.
+ */
 const replayColumn = (policy: ReasoningReplay): ReplayColumn =>
   policy === ReasoningReplay.ToolLoop ? "tool_loop" : policy;
 
@@ -157,13 +162,13 @@ export const resolveServers = (agent?: Agent | null): ReadonlySet<string> | unde
 /**
  * Everything the runner needs to run this task, read at the moment the run starts.
  *
- * Read now rather than held: settings and profiles are both editable while the server is up,
- * and a run should use what they say when it begins. A task naming an agent that has since been
- * deleted is a null `agentId` by then — the foreign key sees to that — so this cannot fail to
- * find one.
- *
  * @param task - The task the run is of.
  * @returns The settings the run uses, and the servers it may reach.
+ *
+ * @remarks
+ * Settings and profiles are both editable while the server is up, and a run uses what they say
+ * when it begins. Deleting an agent sets its tasks' `agentId` to null through the foreign key, so
+ * those tasks run on the settings alone.
  */
 export async function configForTask(task: Task): Promise<RunConfig> {
   const settings = await loadSettings();

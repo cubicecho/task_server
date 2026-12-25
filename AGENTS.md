@@ -99,8 +99,9 @@ one, takes over a lock whose holder is gone, and does nothing at all for a `post
 
 **Hand-written GraphQL fields go in `server/graphql/`**, beside the generated entities:
 `models`, `mcpStatus`, `lanMcpServers`, `schedule` and `runEvents` on the query side;
-`runTask`, `stopTask`, `reconnectMcp`, `setApiKey` and `setAgentApiKey` on the mutation side. Give every one of them a `description` — it is what an agent on `/mcp` reads to
-decide whether to call it.
+`runTask`, `stopTask`, `reconnectMcp`, `setApiKey` and `setAgentApiKey` on the mutation side.
+Give every one of them a `description` — it is what an agent on `/mcp` reads to decide whether to
+call it.
 
 **A trigger that fires at a task that cannot start leaves a row either way.** `startTask` refuses
 it — right for a person or an agent, who are told on the spot — but nothing is watching a cron

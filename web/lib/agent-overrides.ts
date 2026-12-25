@@ -1,17 +1,30 @@
 /** The columns a profile overrides Settings with. */
 export interface ProfileColumns {
+  /** The endpoint's base URL; `""` is inherit. */
   baseUrl: string;
+  /** The model's id; `""` is inherit. */
   model: string;
+  /** Which replies carry their thinking back: `all`, `tool_loop`, `none`, or `inherit`. */
   reasoningReplay: string;
+  /** The most tokens a reply may hold; `-1` is inherit, and `0` is no ceiling. */
   maxTokens: number;
+  /** The sampling temperature; `-1` is inherit, and `0` is a real answer. */
   temperature: number;
+  /** The most tool round-trips in a run; `-1` is inherit. */
   maxToolIterations: number;
+  /** How tools are offered to the model: `eager`, `ondemand`, or `inherit`. */
   toolDiscovery: string;
+  /** The model that picks tools; `""` is inherit. */
   toolSelectModel: string;
+  /** How a turn's tool calls run: `sequential`, `parallel`, `auto`, or `inherit`. */
   toolExecution: string;
+  /** Whether the servers' instructions are sent: `on`, `off`, or `inherit`. */
   serverInstructions: string;
+  /** The model that folds a full transcript; `""` is inherit. */
   compactionModel: string;
+  /** Seconds of silence before a request is given up on; `-1` is inherit, and `0` waits forever. */
   requestTimeoutSeconds: number;
+  /** Retries after a failed request; `-1` is inherit, and `0` is none. */
   maxRetries: number;
 }
 
@@ -51,10 +64,11 @@ const isWordSet = (word: string) => word !== INHERIT_WORD;
 /**
  * What a profile changes, one phrase per column that is not at its inherit sentinel.
  *
- * A profile is mostly inherit, so listing what it *is* would be listing the settings page.
- *
  * @param agent - The profile's columns, sentinels and all.
  * @returns The phrases, in the order the form asks for them; empty for one that changes nothing.
+ *
+ * @remarks
+ * A column at its sentinel takes the settings' value and is left out.
  */
 export function overrides(agent: ProfileColumns): string[] {
   const said: string[] = [];
