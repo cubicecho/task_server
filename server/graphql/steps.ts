@@ -1,13 +1,6 @@
 import { and, eq, getTableColumns, inArray, notInArray, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
-import {
-  CONTEXTS,
-  DEFAULT_BRANCH,
-  KINDS,
-  MAX_DEPTH,
-  MAX_STEPS,
-  sameCase,
-} from "../../shared/flow.ts";
+import { CONTEXTS, DEFAULT_BRANCH, KINDS, MAX_DEPTH, sameCase } from "../../shared/flow.ts";
 import { db } from "../db/client.ts";
 import { steps, tasks } from "../db/schema.ts";
 import { refusal } from "./errors.ts";
@@ -54,10 +47,16 @@ function reject(message: string): never {
 /**
  * Flattens the nested input into rows, assigning `parentId`, `branch` and `position`.
  *
- * Pre-order, so a parent is always written before the children that reference it: the foreign
- * key is checked as each row goes in, not at the end of the transaction.
+ * @param taskId - The task the rows belong to.
+ * @param input - The steps under the task's prompt, each with its arms nested in it.
+ * @param maxSteps - The most steps allowed, nested ones included; zero is no limit.
+ * @returns The rows in pre-order, a parent before the children in its arms.
+ * @throws BAD_STEPS if the flow has too many steps, nests too deep or holds an invalid step.
+ *
+ * @remarks
+ * The task's own prompt is no row, so `maxSteps` does not count it.
  */
-export function flattenSteps(taskId: string, input: StepInput[]): NewStep[] {
+export function flattenSteps(taskId: string, input: StepInput[], maxSteps: number): NewStep[] {
   const rows: NewStep[] = [];
   const ids = new Set<string>();
 
@@ -67,8 +66,11 @@ export function flattenSteps(taskId: string, input: StepInput[]): NewStep[] {
     }
 
     list.forEach((item, index) => {
-      if (rows.length >= MAX_STEPS) {
-        reject(`A task cannot have more than ${MAX_STEPS} steps.`);
+      const isFull = maxSteps > 0 && rows.length >= maxSteps;
+      if (isFull) {
+        const isSingular = maxSteps === 1;
+        const noun = isSingular ? "step" : "steps";
+        reject(`A task cannot have more than ${maxSteps} ${noun}. The limit is a server setting.`);
       }
 
       const kind = KINDS.find((option) => option === (item.kind ?? "agent"));

@@ -403,10 +403,9 @@ function SettingsEditor({ row }: { row: SettingsFieldsFragment }) {
                   <CardLayout
                     level={2}
                     title="Limits"
-                    description="What one run may spend."
+                    description="What one run may spend, and how many steps a task may have."
                     contentSlot={
                       <FieldRow
-                        perRow={3}
                         contentSlot={
                           <>
                             <NumberField
@@ -430,6 +429,14 @@ function SettingsEditor({ row }: { row: SettingsFieldsFragment }) {
                               name="maxToolIterations"
                               label="Max tool steps"
                               description={doc("maxToolIterations")}
+                              integer
+                              validators={wholeNumber}
+                            />
+                            <NumberField
+                              form={form}
+                              name="maxStepsPerTask"
+                              label="Max steps per task"
+                              description={doc("maxStepsPerTask")}
                               integer
                               validators={wholeNumber}
                             />

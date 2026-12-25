@@ -82,6 +82,13 @@ schema` is caught as drift.
 `server/db/migrate.ts` applies that folder on boot, against PGlite or a `pg` pool alike, so
 nothing hand-writes DDL any more. Never edit a migration that has shipped; generate another.
 
+**The cap on steps is a rule about saving, not running.** `settings.maxStepsPerTask` (64 by
+default, zero for no limit) is read by the `setTaskSteps` resolver and handed to `flattenSteps`,
+which counts the rows it makes: nested steps are in it, the task's own prompt is not. `runFlow` has
+no cap of its own and must not grow one, or lowering the setting would stop tasks that already
+have more steps. It needs none: `buildTree` drops circular rows and a run visits each row at most
+once. `MAX_DEPTH` in `shared/flow.ts` is the fixed limit, checked on both sides.
+
 **Only `client.ts` knows which postgres this is.** It reads `DATABASE_URL` and opens either a
 `pg` pool or a PGlite instance, and hands out one `db` under one set of types. Nothing above
 `server/db/` should branch on it.

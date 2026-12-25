@@ -11,7 +11,7 @@ import {
 } from "@cubicecho/agent-core";
 import { eq } from "drizzle-orm";
 import { type ElicitationNote, MAX_STEP_ELICITATIONS } from "../../shared/elicitations.ts";
-import { DEFAULT_BRANCH, MAX_DEPTH, MAX_STEPS, sameCase } from "../../shared/flow.ts";
+import { DEFAULT_BRANCH, MAX_DEPTH, sameCase } from "../../shared/flow.ts";
 import type { ResourceRead } from "../../shared/resource-placeholder.ts";
 import { dayOf } from "../../shared/run-date.ts";
 import { db } from "../db/client.ts";
@@ -35,9 +35,9 @@ import { joinPrompts, type PromptLayer, stackSystemPrompt } from "./system-promp
  * `settings.maxToolIterations`.
  */
 
-// The editor enforces the same three, so they live where both halves can read them, and are
+// The editor enforces the same two, so they live where both halves can read them, and are
 // re-exported here because this is the module the rest of the server already asks.
-export { DEFAULT_BRANCH, MAX_DEPTH, MAX_STEPS };
+export { DEFAULT_BRANCH, MAX_DEPTH };
 
 interface FlowNode {
   step: Step;
@@ -353,7 +353,7 @@ export async function runFlow({
   };
   /** Where in the run's history the next row goes — skipped steps take a place in it too. */
   let position = 0;
-  /** How many steps have actually run, which is what the cap is about. */
+  /** How many steps have run, the task's own prompt included: the next one's `HookStep.index`. */
   let executed = 0;
   /** Where the next step's question sits among the run's messages. See `HookStep.at`. */
   let at = 0;
@@ -401,9 +401,6 @@ export async function runFlow({
 
   /** Runs one step, records it, and returns the arm to take next if it was a decision. */
   async function execute(plan: Plan): Promise<string | undefined> {
-    if (executed >= MAX_STEPS) {
-      throw new Error(`Stopped after ${MAX_STEPS} steps — check the task for a runaway branch.`);
-    }
     if (plan.kind === "decision" && plan.cases.length === 0) {
       throw new Error(`Decision "${plan.name}" has no arms to choose between.`);
     }

@@ -455,6 +455,22 @@ describe.each(BOTH_ERAS)("%s era", (_era, connect) => {
     await call("delete_task", { where: { id: { eq: taskId } } });
   });
 
+  test("a flow over the step limit is refused with the limit named", async () => {
+    const { createTask } = await call<{ createTask: { id: string } }>("create_task", {
+      values: { name: "too long", prompt: "p" },
+    });
+
+    const refused = await raw("set_task_steps", {
+      taskId: createTask.id,
+      steps: Array.from({ length: 65 }, () => ({ prompt: "go on" })),
+    });
+
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("BAD_STEPS");
+    expect(refused.text).toContain("more than 64 steps");
+    await call("delete_task", { where: { id: { eq: createTask.id } } });
+  });
+
   test("a call arriving here is an agent, whatever it asks for", async () => {
     const result = (await probe.callTool({ name: "settings" })) as CallToolResult;
     const [content] = result.content;

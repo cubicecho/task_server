@@ -2592,6 +2592,11 @@ type Setting {
   maxConcurrentRuns: Int!
 
   """
+  How many steps a task may have, not counting its own prompt. Checked when its steps are saved, so lowering it does not stop a task that already has more from running. Zero lifts the limit.
+  """
+  maxStepsPerTask: Int!
+
+  """
   Announce this server's MCP endpoint on the local network over mDNS, so other tools can find it. There is no authentication here: anyone who finds it can use it.
   """
   lanAdvertise: Boolean!
@@ -2655,6 +2660,7 @@ type SettingAvgAggregate {
   requestTimeoutSeconds: Float
   maxRetries: Float
   maxConcurrentRuns: Float
+  maxStepsPerTask: Float
 }
 
 type SettingSumAggregate {
@@ -2665,6 +2671,7 @@ type SettingSumAggregate {
   requestTimeoutSeconds: Float
   maxRetries: Float
   maxConcurrentRuns: Float
+  maxStepsPerTask: Float
 }
 
 type SettingMinAggregate {
@@ -2738,6 +2745,11 @@ type SettingMinAggregate {
   How many runs may be in flight at once, across every task. A trigger that fires with no slot free leaves a `queued` run, which starts when one comes back; a person or an agent asking for a run is refused on the spot instead. Zero lifts the limit.
   """
   maxConcurrentRuns: Int
+
+  """
+  How many steps a task may have, not counting its own prompt. Checked when its steps are saved, so lowering it does not stop a task that already has more from running. Zero lifts the limit.
+  """
+  maxStepsPerTask: Int
 }
 
 type SettingMaxAggregate {
@@ -2811,6 +2823,11 @@ type SettingMaxAggregate {
   How many runs may be in flight at once, across every task. A trigger that fires with no slot free leaves a `queued` run, which starts when one comes back; a person or an agent asking for a run is refused on the spot instead. Zero lifts the limit.
   """
   maxConcurrentRuns: Int
+
+  """
+  How many steps a task may have, not counting its own prompt. Checked when its steps are saved, so lowering it does not stop a task that already has more from running. Zero lifts the limit.
+  """
+  maxStepsPerTask: Int
 }
 
 type SettingCountNonNullAggregate {
@@ -2831,6 +2848,7 @@ type SettingCountNonNullAggregate {
   requestTimeoutSeconds: Int!
   maxRetries: Int!
   maxConcurrentRuns: Int!
+  maxStepsPerTask: Int!
   lanAdvertise: Int!
   lanDiscovery: Int!
 }
@@ -2852,6 +2870,7 @@ type SettingCountDistinctAggregate {
   requestTimeoutSeconds: Int!
   maxRetries: Int!
   maxConcurrentRuns: Int!
+  maxStepsPerTask: Int!
 }
 
 type SettingGroupBy {
@@ -2939,6 +2958,11 @@ type SettingGroupKeys {
   How many runs may be in flight at once, across every task. A trigger that fires with no slot free leaves a `queued` run, which starts when one comes back; a person or an agent asking for a run is refused on the spot instead. Zero lifts the limit.
   """
   maxConcurrentRuns: Int
+
+  """
+  How many steps a task may have, not counting its own prompt. Checked when its steps are saved, so lowering it does not stop a task that already has more from running. Zero lifts the limit.
+  """
+  maxStepsPerTask: Int
 
   """
   Put what each MCP server says about using it in the system prompt, up to 1000 tokens a server. It is the same text on every step, so it stays in the endpoint's prompt cache.
@@ -5593,6 +5617,11 @@ input UpdateSettingInput {
   maxConcurrentRuns: Int
 
   """
+  How many steps a task may have, not counting its own prompt. Checked when its steps are saved, so lowering it does not stop a task that already has more from running. Zero lifts the limit.
+  """
+  maxStepsPerTask: Int
+
+  """
   Announce this server's MCP endpoint on the local network over mDNS, so other tools can find it. There is no authentication here: anyone who finds it can use it.
   """
   lanAdvertise: Boolean
@@ -5688,6 +5717,11 @@ input SettingFilters {
   How many runs may be in flight at once, across every task. A trigger that fires with no slot free leaves a `queued` run, which starts when one comes back; a person or an agent asking for a run is refused on the spot instead. Zero lifts the limit.
   """
   maxConcurrentRuns: IntFilter
+
+  """
+  How many steps a task may have, not counting its own prompt. Checked when its steps are saved, so lowering it does not stop a task that already has more from running. Zero lifts the limit.
+  """
+  maxStepsPerTask: IntFilter
 
   """
   Announce this server's MCP endpoint on the local network over mDNS, so other tools can find it. There is no authentication here: anyone who finds it can use it.
@@ -5814,6 +5848,7 @@ input SettingOrderBy {
   requestTimeoutSeconds: InnerOrder
   maxRetries: InnerOrder
   maxConcurrentRuns: InnerOrder
+  maxStepsPerTask: InnerOrder
   lanAdvertise: InnerOrder
   lanDiscovery: InnerOrder
 }
@@ -5838,6 +5873,7 @@ input SettingAvgHaving {
   requestTimeoutSeconds: AggregateNumberFilter
   maxRetries: AggregateNumberFilter
   maxConcurrentRuns: AggregateNumberFilter
+  maxStepsPerTask: AggregateNumberFilter
 }
 
 input SettingSumHaving {
@@ -5848,6 +5884,7 @@ input SettingSumHaving {
   requestTimeoutSeconds: AggregateNumberFilter
   maxRetries: AggregateNumberFilter
   maxConcurrentRuns: AggregateNumberFilter
+  maxStepsPerTask: AggregateNumberFilter
 }
 
 input SettingMinHaving {
@@ -5858,6 +5895,7 @@ input SettingMinHaving {
   requestTimeoutSeconds: AggregateNumberFilter
   maxRetries: AggregateNumberFilter
   maxConcurrentRuns: AggregateNumberFilter
+  maxStepsPerTask: AggregateNumberFilter
 }
 
 input SettingMaxHaving {
@@ -5868,6 +5906,7 @@ input SettingMaxHaving {
   requestTimeoutSeconds: AggregateNumberFilter
   maxRetries: AggregateNumberFilter
   maxConcurrentRuns: AggregateNumberFilter
+  maxStepsPerTask: AggregateNumberFilter
 }
 
 input SettingCountNonNullHaving {
@@ -5888,6 +5927,7 @@ input SettingCountNonNullHaving {
   requestTimeoutSeconds: AggregateNumberFilter
   maxRetries: AggregateNumberFilter
   maxConcurrentRuns: AggregateNumberFilter
+  maxStepsPerTask: AggregateNumberFilter
   lanAdvertise: AggregateNumberFilter
   lanDiscovery: AggregateNumberFilter
 }
@@ -5909,6 +5949,7 @@ input SettingCountDistinctHaving {
   requestTimeoutSeconds: AggregateNumberFilter
   maxRetries: AggregateNumberFilter
   maxConcurrentRuns: AggregateNumberFilter
+  maxStepsPerTask: AggregateNumberFilter
 }
 
 type Query {
@@ -6497,6 +6538,7 @@ enum SettingDistinctColumn {
   requestTimeoutSeconds
   maxRetries
   maxConcurrentRuns
+  maxStepsPerTask
   lanAdvertise
   lanDiscovery
 }
@@ -6520,6 +6562,7 @@ enum SettingGroupByColumn {
   requestTimeoutSeconds
   maxRetries
   maxConcurrentRuns
+  maxStepsPerTask
   lanAdvertise
   lanDiscovery
 }
@@ -6927,7 +6970,7 @@ type Mutation {
   stopTask(taskId: String!): Boolean!
 
   """
-  Replaces a task's whole flow in one transaction, and returns it flattened into rows in the order it runs. A flow is only correct as a whole — a step's parent, its arm and its place in that arm are all relative to its siblings — so it is written as a whole rather than a row at a time. Steps sent back with their existing ids are edited in place and keep the run history that points at them; the rest are replaced. Pass an empty list to run the task's own prompt and nothing else.
+  Replaces a task's whole flow in one transaction, and returns it flattened into rows in the order it runs. A flow is only correct as a whole — a step's parent, its arm and its place in that arm are all relative to its siblings — so it is written as a whole rather than a row at a time. Steps sent back with their existing ids are edited in place and keep the run history that points at them; the rest are replaced. A flow with more steps than the server's limit allows is refused. Pass an empty list to run the task's own prompt and nothing else.
   """
   setTaskSteps(taskId: String!, steps: [StepInput!]!): [Step!]!
 

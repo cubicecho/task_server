@@ -555,6 +555,13 @@ export const settings = pgTable("settings", {
    */
   maxConcurrentRuns: integer().notNull().default(4),
   /**
+   * How many steps a task may be saved with, its own prompt not counted. Zero is no limit.
+   *
+   * Checked when a flow is saved and never when one runs, so a task already over a lowered cap
+   * keeps running and is refused the next time its flow is saved. See `graphql/steps.ts`.
+   */
+  maxStepsPerTask: integer().notNull().default(64),
+  /**
    * Whether this server announces its `/mcp` endpoint on the local network over mDNS, as an
    * `_mcp._tcp` service. Off by default: there is no authentication here, so an announcement
    * tells every machine on the LAN where to find an open door. The AI Catalog and the Server Card

@@ -89,6 +89,22 @@ export async function useModel(model: FakeModel) {
     .where(eq(settings.id, "default"));
 }
 
+/** Sets the cap on steps per task through the API, as the Settings page does. */
+export async function capSteps(max: number) {
+  const { graphql } = await import("graphql");
+  const { schema } = await import("../server/graphql/schema.ts");
+  const { errors } = await graphql({
+    schema,
+    source: `mutation Cap($max: Int!) {
+      updateSetting(where: { id: { eq: "default" } }, set: { maxStepsPerTask: $max }) { id }
+    }`,
+    variableValues: { max },
+  });
+  if (errors) {
+    throw new Error(`could not set the cap on steps: ${errors[0].message}`);
+  }
+}
+
 /**
  * A settings row for a run handed its config directly, with nothing left to chance: no retries
  * and no watchdog, so a test that wants either says so.
@@ -102,6 +118,7 @@ export const settingsRow = (over: Partial<Settings> = {}): Settings => ({
   maxTokens: 256,
   temperature: 0,
   maxToolIterations: 3,
+  maxStepsPerTask: 64,
   toolDiscovery: "eager",
   toolSelectModel: "",
   toolExecution: "sequential",

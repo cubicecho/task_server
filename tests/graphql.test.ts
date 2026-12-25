@@ -1,6 +1,6 @@
 import { type GraphQLSchema, graphql } from "graphql";
-import { afterAll, beforeAll, expect, test } from "vitest";
-import { dataDir, refusalCode } from "./helpers.ts";
+import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
+import { capSteps, dataDir, refusalCode } from "./helpers.ts";
 
 // The schema is built from the live Drizzle tables at import time, so the database has to be
 // pointed somewhere disposable before anything under server/ is loaded.
@@ -317,6 +317,58 @@ test("a flow that cannot run is refused before any of it is written", async () =
     },
   );
   expect(steps).toEqual([]);
+});
+
+const flowOf = (count: number) => Array.from({ length: count }, () => ({ prompt: "go on" }));
+
+test("a new install caps a task at 64 steps", async () => {
+  const { settings } = await run<Rows>(`{ settings { maxStepsPerTask } }`);
+  expect(settings).toEqual([{ maxStepsPerTask: 64 }]);
+});
+
+test("a flow over the cap is refused with the limit named, and the stored flow stays", async () => {
+  onTestFinished(() => capSteps(64));
+  await capSteps(2);
+  const { createTask: task } = await run(
+    `mutation { createTask(values: { name: "capped", prompt: "go" }) { id } }`,
+  );
+  const { setTaskSteps: saved } = await run<Rows>(FLOW, { taskId: task.id, steps: flowOf(2) });
+
+  // Two at the top level and one in an arm: a nested step counts like any other.
+  const nested = [
+    {
+      kind: "decision",
+      prompt: "which?",
+      cases: ["yes"],
+      branches: [{ case: "yes", steps: flowOf(1) }],
+    },
+    ...flowOf(1),
+  ];
+  const over = await graphql({
+    schema,
+    source: FLOW,
+    variableValues: { taskId: task.id, steps: nested },
+  });
+
+  expect(refusalCode(over)).toBe("BAD_STEPS");
+  expect(over.errors?.[0].message).toContain("more than 2 steps");
+  const { steps } = await run<Rows>(
+    `query S($id: String!) { steps(where: { taskId: { eq: $id } }) { id } }`,
+    { id: task.id },
+  );
+  expect(steps.map((row) => row.id).sort()).toEqual(saved.map((row) => row.id).sort());
+});
+
+test("a cap of zero is no limit", async () => {
+  onTestFinished(() => capSteps(64));
+  await capSteps(0);
+  const { createTask: task } = await run(
+    `mutation { createTask(values: { name: "long", prompt: "go" }) { id } }`,
+  );
+
+  const { setTaskSteps: rows } = await run<Rows>(FLOW, { taskId: task.id, steps: flowOf(65) });
+
+  expect(rows).toHaveLength(65);
 });
 
 test("the api key is write-only", async () => {

@@ -6,6 +6,7 @@ fragment SettingsFields on Setting {
   maxTokens
   temperature
   maxToolIterations
+  maxStepsPerTask
   toolDiscovery
   toolSelectModel
   toolExecution

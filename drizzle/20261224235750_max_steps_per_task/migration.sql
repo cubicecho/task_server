@@ -1,0 +1,1 @@
+ALTER TABLE "settings" ADD COLUMN "maxStepsPerTask" integer DEFAULT 64 NOT NULL;

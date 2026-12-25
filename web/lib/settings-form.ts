@@ -51,6 +51,7 @@ export interface SettingsForm {
   maxTokens: number | null;
   temperature: number | null;
   maxToolIterations: number | null;
+  maxStepsPerTask: number | null;
   requestTimeoutSeconds: number | null;
   maxRetries: number | null;
   toolDiscovery: SettingsToolDiscoveryEnum;
@@ -80,6 +81,7 @@ export const SECTION_OF: Record<keyof SettingsForm, Exclude<SettingsSection, "co
   maxTokens: "limits",
   temperature: "limits",
   maxToolIterations: "limits",
+  maxStepsPerTask: "limits",
   requestTimeoutSeconds: "limits",
   maxRetries: "limits",
   toolDiscovery: "tools",
@@ -103,6 +105,7 @@ export const toForm = (row: SettingsFieldsFragment): SettingsForm => ({
   maxTokens: row.maxTokens,
   temperature: row.temperature,
   maxToolIterations: row.maxToolIterations,
+  maxStepsPerTask: row.maxStepsPerTask,
   requestTimeoutSeconds: row.requestTimeoutSeconds,
   maxRetries: row.maxRetries,
   toolDiscovery: row.toolDiscovery,
@@ -129,6 +132,7 @@ export const toRow = (form: SettingsForm): UpdateSettingInput => ({
   maxTokens: form.maxTokens ?? 0,
   temperature: form.temperature ?? 0,
   maxToolIterations: form.maxToolIterations ?? 0,
+  maxStepsPerTask: form.maxStepsPerTask ?? 0,
   requestTimeoutSeconds: form.requestTimeoutSeconds ?? 0,
   maxRetries: form.maxRetries ?? 0,
   toolDiscovery: form.toolDiscovery,
