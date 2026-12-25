@@ -47,11 +47,14 @@ function reject(message: string): never {
 /**
  * Flattens the nested input into rows, assigning `parentId`, `branch` and `position`.
  *
- * Pre-order, so a parent is always written before the children that reference it: the foreign
- * key is checked as each row goes in, not at the end of the transaction.
+ * @param taskId - The task the rows belong to.
+ * @param input - The steps under the task's prompt, each with its arms nested in it.
+ * @param maxSteps - The most steps allowed, nested ones included; zero is no limit.
+ * @returns The rows in pre-order, a parent before the children in its arms.
+ * @throws BAD_STEPS if the flow has too many steps, nests too deep or holds an invalid step.
  *
- * `maxSteps` is `settings.maxStepsPerTask`: it counts every step here, nested ones included, and
- * not the task's own prompt, which is no row. Zero is no limit.
+ * @remarks
+ * The task's own prompt is no row, so `maxSteps` does not count it.
  */
 export function flattenSteps(taskId: string, input: StepInput[], maxSteps: number): NewStep[] {
   const rows: NewStep[] = [];
@@ -65,10 +68,9 @@ export function flattenSteps(taskId: string, input: StepInput[], maxSteps: numbe
     list.forEach((item, index) => {
       const isFull = maxSteps > 0 && rows.length >= maxSteps;
       if (isFull) {
-        reject(
-          `A task cannot have more than ${maxSteps} ${maxSteps === 1 ? "step" : "steps"}. ` +
-            "The limit is a server setting.",
-        );
+        const isSingular = maxSteps === 1;
+        const noun = isSingular ? "step" : "steps";
+        reject(`A task cannot have more than ${maxSteps} ${noun}. The limit is a server setting.`);
       }
 
       const kind = KINDS.find((option) => option === (item.kind ?? "agent"));
