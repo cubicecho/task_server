@@ -21,16 +21,6 @@ type Agent {
   model: String!
 
   """
-  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
-  """
-  systemPrompt: String!
-
-  """
-  Use this profile's system prompt in place of the server's rather than after it. Does nothing while the prompt is empty.
-  """
-  replaceSystemPrompt: Boolean!
-
-  """
   Ceiling on one reply. `-1` inherits the server default; `0` is not a ceiling.
   """
   maxTokens: Int!
@@ -225,11 +215,6 @@ type AgentMinAggregate {
   model: String
 
   """
-  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
-  """
-  systemPrompt: String
-
-  """
   Ceiling on one reply. `-1` inherits the server default; `0` is not a ceiling.
   """
   maxTokens: Int
@@ -301,11 +286,6 @@ type AgentMaxAggregate {
   model: String
 
   """
-  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
-  """
-  systemPrompt: String
-
-  """
   Ceiling on one reply. `-1` inherits the server default; `0` is not a ceiling.
   """
   maxTokens: Int
@@ -363,8 +343,6 @@ type AgentCountNonNullAggregate {
   description: Int!
   baseUrl: Int!
   model: Int!
-  systemPrompt: Int!
-  replaceSystemPrompt: Int!
   maxTokens: Int!
   temperature: Int!
   maxToolIterations: Int!
@@ -387,7 +365,6 @@ type AgentCountDistinctAggregate {
   description: Int!
   baseUrl: Int!
   model: Int!
-  systemPrompt: Int!
   maxTokens: Int!
   temperature: Int!
   maxToolIterations: Int!
@@ -435,11 +412,6 @@ type AgentGroupKeys {
 
   """Empty falls back to the server's default model."""
   model: String
-
-  """
-  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
-  """
-  systemPrompt: String
 
   """
   Ceiling on one reply. `-1` inherits the server default; `0` is not a ceiling.
@@ -491,11 +463,6 @@ type AgentGroupKeys {
   maxRetries: Int
   createdAt: DateTime
   updatedAt: DateTime
-
-  """
-  Use this profile's system prompt in place of the server's rather than after it. Does nothing while the prompt is empty.
-  """
-  replaceSystemPrompt: Boolean
 }
 
 """
@@ -521,12 +488,12 @@ type Task {
   model: String!
 
   """
-  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  Added after the system prompt in settings, unless `replaceSystemPrompt` is on. Empty adds nothing.
   """
   systemPrompt: String!
 
   """
-  Use this task's system prompt in place of the settings' and the profile's rather than after them. Does nothing while the prompt is empty.
+  Use this task's system prompt in place of the settings' rather than after it. Does nothing while the prompt is empty.
   """
   replaceSystemPrompt: Boolean!
 
@@ -665,7 +632,7 @@ type TaskMinAggregate {
   model: String
 
   """
-  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  Added after the system prompt in settings, unless `replaceSystemPrompt` is on. Empty adds nothing.
   """
   systemPrompt: String
   createdAt: DateTime
@@ -692,7 +659,7 @@ type TaskMaxAggregate {
   model: String
 
   """
-  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  Added after the system prompt in settings, unless `replaceSystemPrompt` is on. Empty adds nothing.
   """
   systemPrompt: String
   createdAt: DateTime
@@ -755,14 +722,14 @@ type TaskGroupKeys {
   model: String
 
   """
-  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  Added after the system prompt in settings, unless `replaceSystemPrompt` is on. Empty adds nothing.
   """
   systemPrompt: String
   createdAt: DateTime
   updatedAt: DateTime
 
   """
-  Use this task's system prompt in place of the settings' and the profile's rather than after them. Does nothing while the prompt is empty.
+  Use this task's system prompt in place of the settings' rather than after it. Does nothing while the prompt is empty.
   """
   replaceSystemPrompt: Boolean
 
@@ -1000,7 +967,7 @@ type Step {
   systemPrompt: String!
 
   """
-  Use this step's system prompt in place of the task's, the profile's and the settings' rather than after them. Does nothing while the prompt is empty.
+  Use this step's system prompt in place of the task's and the settings' rather than after them. Does nothing while the prompt is empty.
   """
   replaceSystemPrompt: Boolean!
 
@@ -1237,7 +1204,7 @@ type StepGroupKeys {
   createdAt: DateTime
 
   """
-  Use this step's system prompt in place of the task's, the profile's and the settings' rather than after them. Does nothing while the prompt is empty.
+  Use this step's system prompt in place of the task's and the settings' rather than after them. Does nothing while the prompt is empty.
   """
   replaceSystemPrompt: Boolean
 
@@ -2953,16 +2920,6 @@ input CreateAgentInput {
   model: String
 
   """
-  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
-  """
-  systemPrompt: String
-
-  """
-  Use this profile's system prompt in place of the server's rather than after it. Does nothing while the prompt is empty.
-  """
-  replaceSystemPrompt: Boolean
-
-  """
   Ceiling on one reply. `-1` inherits the server default; `0` is not a ceiling.
   """
   maxTokens: Int
@@ -3037,16 +2994,6 @@ input UpdateAgentInput {
 
   """Empty falls back to the server's default model."""
   model: String
-
-  """
-  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
-  """
-  systemPrompt: String
-
-  """
-  Use this profile's system prompt in place of the server's rather than after it. Does nothing while the prompt is empty.
-  """
-  replaceSystemPrompt: Boolean
 
   """
   Ceiling on one reply. `-1` inherits the server default; `0` is not a ceiling.
@@ -3132,16 +3079,6 @@ input AgentFilters {
 
   """Empty falls back to the server's default model."""
   model: StringFilter
-
-  """
-  Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds nothing.
-  """
-  systemPrompt: StringFilter
-
-  """
-  Use this profile's system prompt in place of the server's rather than after it. Does nothing while the prompt is empty.
-  """
-  replaceSystemPrompt: BooleanFilter
 
   """
   Ceiling on one reply. `-1` inherits the server default; `0` is not a ceiling.
@@ -3282,35 +3219,6 @@ input StringFilter {
 
   """Negates the nested operators"""
   NOT: StringFilter
-}
-
-input BooleanFilter {
-  """Equal to"""
-  eq: Boolean
-
-  """Not equal to"""
-  ne: Boolean
-
-  """Matches any one of these values (SQL `IN`)"""
-  inArray: [Boolean!]
-
-  """Matches none of these values (SQL `NOT IN`)"""
-  notInArray: [Boolean!]
-
-  """When true, matches rows where the column is NULL"""
-  isNull: Boolean
-
-  """When true, matches rows where the column is not NULL"""
-  isNotNull: Boolean
-
-  """At least one branch matches; ANDed with any sibling operators"""
-  OR: [BooleanFilter!]
-
-  """Every branch matches"""
-  AND: [BooleanFilter!]
-
-  """Negates the nested operators"""
-  NOT: BooleanFilter
 }
 
 input IntFilter {
@@ -3668,8 +3576,6 @@ input AgentOrderBy {
   description: InnerOrder
   baseUrl: InnerOrder
   model: InnerOrder
-  systemPrompt: InnerOrder
-  replaceSystemPrompt: InnerOrder
   maxTokens: InnerOrder
   temperature: InnerOrder
   maxToolIterations: InnerOrder
@@ -3783,8 +3689,6 @@ input AgentCountNonNullHaving {
   description: AggregateNumberFilter
   baseUrl: AggregateNumberFilter
   model: AggregateNumberFilter
-  systemPrompt: AggregateNumberFilter
-  replaceSystemPrompt: AggregateNumberFilter
   maxTokens: AggregateNumberFilter
   temperature: AggregateNumberFilter
   maxToolIterations: AggregateNumberFilter
@@ -3807,7 +3711,6 @@ input AgentCountDistinctHaving {
   description: AggregateNumberFilter
   baseUrl: AggregateNumberFilter
   model: AggregateNumberFilter
-  systemPrompt: AggregateNumberFilter
   maxTokens: AggregateNumberFilter
   temperature: AggregateNumberFilter
   maxToolIterations: AggregateNumberFilter
@@ -3843,12 +3746,12 @@ input CreateTaskInput {
   model: String
 
   """
-  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  Added after the system prompt in settings, unless `replaceSystemPrompt` is on. Empty adds nothing.
   """
   systemPrompt: String
 
   """
-  Use this task's system prompt in place of the settings' and the profile's rather than after them. Does nothing while the prompt is empty.
+  Use this task's system prompt in place of the settings' rather than after it. Does nothing while the prompt is empty.
   """
   replaceSystemPrompt: Boolean
 
@@ -3880,12 +3783,12 @@ input UpdateTaskInput {
   model: String
 
   """
-  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  Added after the system prompt in settings, unless `replaceSystemPrompt` is on. Empty adds nothing.
   """
   systemPrompt: String
 
   """
-  Use this task's system prompt in place of the settings' and the profile's rather than after them. Does nothing while the prompt is empty.
+  Use this task's system prompt in place of the settings' rather than after it. Does nothing while the prompt is empty.
   """
   replaceSystemPrompt: Boolean
 
@@ -3926,12 +3829,12 @@ input TaskFilters {
   model: StringFilter
 
   """
-  Added after the system prompt in settings (or the profile's), unless `replaceSystemPrompt` is on. Empty adds nothing.
+  Added after the system prompt in settings, unless `replaceSystemPrompt` is on. Empty adds nothing.
   """
   systemPrompt: StringFilter
 
   """
-  Use this task's system prompt in place of the settings' and the profile's rather than after them. Does nothing while the prompt is empty.
+  Use this task's system prompt in place of the settings' rather than after it. Does nothing while the prompt is empty.
   """
   replaceSystemPrompt: BooleanFilter
 
@@ -3956,6 +3859,35 @@ input TaskFilters {
 
   """Negates the nested filters"""
   NOT: TaskFilters
+}
+
+input BooleanFilter {
+  """Equal to"""
+  eq: Boolean
+
+  """Not equal to"""
+  ne: Boolean
+
+  """Matches any one of these values (SQL `IN`)"""
+  inArray: [Boolean!]
+
+  """Matches none of these values (SQL `NOT IN`)"""
+  notInArray: [Boolean!]
+
+  """When true, matches rows where the column is NULL"""
+  isNull: Boolean
+
+  """When true, matches rows where the column is not NULL"""
+  isNotNull: Boolean
+
+  """At least one branch matches; ANDed with any sibling operators"""
+  OR: [BooleanFilter!]
+
+  """Every branch matches"""
+  AND: [BooleanFilter!]
+
+  """Negates the nested operators"""
+  NOT: BooleanFilter
 }
 
 input TriggerListRelationFilter {
@@ -4266,7 +4198,7 @@ input CreateStepInput {
   systemPrompt: String
 
   """
-  Use this step's system prompt in place of the task's, the profile's and the settings' rather than after them. Does nothing while the prompt is empty.
+  Use this step's system prompt in place of the task's and the settings' rather than after them. Does nothing while the prompt is empty.
   """
   replaceSystemPrompt: Boolean
 
@@ -4324,7 +4256,7 @@ input UpdateStepInput {
   systemPrompt: String
 
   """
-  Use this step's system prompt in place of the task's, the profile's and the settings' rather than after them. Does nothing while the prompt is empty.
+  Use this step's system prompt in place of the task's and the settings' rather than after them. Does nothing while the prompt is empty.
   """
   replaceSystemPrompt: Boolean
 
@@ -4391,7 +4323,7 @@ input StepFilters {
   systemPrompt: StringFilter
 
   """
-  Use this step's system prompt in place of the task's, the profile's and the settings' rather than after them. Does nothing while the prompt is empty.
+  Use this step's system prompt in place of the task's and the settings' rather than after them. Does nothing while the prompt is empty.
   """
   replaceSystemPrompt: BooleanFilter
 
@@ -6235,8 +6167,6 @@ enum AgentDistinctColumn {
   description
   baseUrl
   model
-  systemPrompt
-  replaceSystemPrompt
   maxTokens
   temperature
   maxToolIterations
@@ -6260,8 +6190,6 @@ enum AgentGroupByColumn {
   description
   baseUrl
   model
-  systemPrompt
-  replaceSystemPrompt
   maxTokens
   temperature
   maxToolIterations

@@ -1,7 +1,5 @@
 import {
-  type AgentSpec,
   defineSpecColumns,
-  PROMPT_MODES,
   ReasoningReplay,
   resolveAgentSpec,
   resolveApiKey,
@@ -26,12 +24,6 @@ export interface RunConfig {
    */
   servers?: ReadonlySet<string>;
 }
-
-/**
- * The one id both rows write their system prompt under. The profile's part says by its mode
- * whether it adds to the server's or takes its place, so the resolver stacks them.
- */
-const SYSTEM = "system";
 
 /** The settings column's spelling of a replay policy, which is the profile column's less `inherit`. */
 type ReplayColumn = Settings["reasoningReplay"];
@@ -63,7 +55,8 @@ const num = (value: number) => (value < 0 ? undefined : value);
  * the resolver as that rather than as nothing said.
  *
  * `toolExecution` and `serverInstructions` are in neither layer: a spec has no field for them, so
- * `resolveConfig` lays those two over by hand.
+ * `resolveConfig` lays those two over by hand. `systemPrompt` is in neither either: a profile has
+ * none, and the settings' is the bottom layer in `system-prompt.ts`.
  */
 const SETTINGS_COLUMNS = defineSpecColumns<Settings>({
   baseUrl: { path: "endpoint.baseUrl" },
@@ -72,7 +65,6 @@ const SETTINGS_COLUMNS = defineSpecColumns<Settings>({
   maxTokens: { path: "model.maxTokens" },
   temperature: { path: "model.temperature" },
   reasoningReplay: { path: "model.reasoningReplay", toSpec: replayPolicy },
-  systemPrompt: { path: `prompt.${SYSTEM}` },
   toolDiscovery: { path: "tools.discovery" },
   maxToolIterations: { path: "tools.maxIterations" },
   maxRetries: { path: "retry.maxRetries" },
@@ -82,9 +74,8 @@ const SETTINGS_COLUMNS = defineSpecColumns<Settings>({
 
 /**
  * A profile as the layer above it. A column at its inherit value is a field the layer does not
- * have, which is the only spelling of "inherit" the resolver knows; a blank prompt would replace
- * the server's prompt with nothing, where a missing part leaves it alone. The marker is one value
- * per column, and `str` and `num` widen it to the range each column treats as inherit.
+ * have, which is the only spelling of "inherit" the resolver knows. The marker is one value per
+ * column, and `str` and `num` widen it to the range each column treats as inherit.
  *
  * `mcpServerIds` is not in it: a spec has no field for this server's row ids, and
  * `resolveServers` answers it from the row.
@@ -101,27 +92,12 @@ const AGENT_COLUMNS = defineSpecColumns<Agent>({
     // Never handed the marker, but its type is the column's, which holds it.
     toSpec: (value) => (value === "inherit" ? undefined : replayPolicy(value)),
   },
-  systemPrompt: { path: `prompt.${SYSTEM}`, inherit: "", toSpec: str },
   toolDiscovery: { path: "tools.discovery", inherit: "inherit" },
   maxToolIterations: { path: "tools.maxIterations", inherit: -1, toSpec: num },
   maxRetries: { path: "retry.maxRetries", inherit: -1, toSpec: num },
   toolSelectModel: { path: "tasks.toolSelect.model", inherit: "", toSpec: str },
   compactionModel: { path: "tasks.compaction.model", inherit: "", toSpec: str },
 });
-
-/**
- * A profile as a spec layer: what it says, and nothing it inherits.
- *
- * @param agent - The profile's row.
- * @returns The layer `resolveConfig` lays over the settings row's.
- */
-function agentLayer(agent: Agent): AgentSpec {
-  const layer = AGENT_COLUMNS.toLayer(agent);
-  const mode = agent.replaceSystemPrompt ? PROMPT_MODES.replace : PROMPT_MODES.extend;
-  return layer.prompt
-    ? { ...layer, prompt: layer.prompt.map((part) => ({ ...part, mode })) }
-    : layer;
-}
 
 /**
  * The settings row as this agent would have it.
@@ -138,7 +114,10 @@ export function resolveConfig(settings: Settings, agent?: Agent | null): Setting
     return settings;
   }
 
-  const merged = resolveAgentSpec([SETTINGS_COLUMNS.toLayer(settings), agentLayer(agent)]);
+  const merged = resolveAgentSpec([
+    SETTINGS_COLUMNS.toLayer(settings),
+    AGENT_COLUMNS.toLayer(agent),
+  ]);
 
   return {
     ...settings,
@@ -147,7 +126,6 @@ export function resolveConfig(settings: Settings, agent?: Agent | null): Setting
     // second reading of it here would be a second place that decides what the key is.
     apiKey: resolveApiKey(agent, settings, {}),
     model: merged.model,
-    systemPrompt: merged.systemPrompt,
     maxTokens: merged.maxTokens,
     temperature: merged.temperature,
     // Optional in a spec, where the settings column always holds one.

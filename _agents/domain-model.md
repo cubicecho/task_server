@@ -27,7 +27,8 @@ flowchart LR
   runStep --> artifact[Artifact]
 ```
 
-What decides what each step is told, and the model it runs on:
+What decides what each step is told, and the model it runs on. The agent has a say in the model,
+and none in the prompts:
 
 ```mermaid
 flowchart LR
@@ -153,9 +154,9 @@ schedule after each write. For event triggers it is asked at each delivery, in
 
 | Invariant | Enforced by |
 |---|---|
-| The server shall build a step's system prompt by adding up its layers in order: settings, agent, task, step. | `server/runner/profile.ts::agentLayer` for the agent. `server/runner/system-prompt.ts::stackSystemPrompt` for the task and the step. Tests: `tests/flow-run.test.ts`. |
-| If a layer is marked to replace, then the server shall drop every layer below it. | The same two. Tests: `tests/flow-run.test.ts`. |
-| If a layer is blank, then the server shall treat it as no layer, whatever its replace switch says. | The same two. Tests: `tests/flow-run.test.ts`. |
+| The server shall build a step's system prompt by adding up its layers in order: settings, task, step. | `server/runner/system-prompt.ts::stackSystemPrompt`. Tests: `tests/flow-run.test.ts`. |
+| If a layer is marked to replace, then the server shall drop every layer below it. | `server/runner/system-prompt.ts::stackSystemPrompt`. Tests: `tests/system-prompt.test.ts`. |
+| If a layer is blank, then the server shall treat it as no layer, whatever its replace switch says. | `server/runner/system-prompt.ts::stackSystemPrompt`. Tests: `tests/system-prompt.test.ts`. |
 
 ### Reach and secrets
 
@@ -340,9 +341,10 @@ limits. There is one set. Owner: `server/db/schema.ts::settings`.
 
 What a task runs on, saved under a name so that tasks can share it: a model with its endpoint and
 API key, the MCP servers it may reach, and other settings such as limits. Whatever it leaves blank
-comes from the settings, and so does everything for a task with no agent. It can also hold a
-system prompt. Owner: `server/db/schema.ts::agents`; `server/runner/profile.ts::resolveConfig`
-lays it over the settings. Code comments, the README and the web app also say "profile".
+comes from the settings, and so does everything for a task with no agent. It has no system prompt:
+what a task is told belongs to the task. Owner: `server/db/schema.ts::agents`;
+`server/runner/profile.ts::resolveConfig` lays it over the settings. Code
+comments, the README and the web app also say "profile".
 
 #### Model
 
@@ -363,7 +365,7 @@ What the model is told ahead of a step's prompt. It is built from layers. Owner:
 
 #### Layer
 
-One level's part of the system prompt. The levels are settings, agent, task and step. Each
+One level's part of the system prompt. The levels are settings, task and step. Each
 adds to the ones below it, unless it is marked to replace them. A blank layer counts as none.
 Owner: `server/runner/system-prompt.ts::PromptLayer`; the switch is `replaceSystemPrompt`.
 
@@ -430,7 +432,7 @@ An address requests come in by, which decides who the caller is: `/graphql` is t
 #### Inherit value
 
 What an agent column holds to mean "ask the settings": an empty string, `-1` or `inherit`,
-depending on the column. Owner: `server/runner/profile.ts::agentLayer`.
+depending on the column. Owner: `server/runner/profile.ts::AGENT_COLUMNS`.
 
 #### Run event
 
@@ -449,8 +451,8 @@ A task is a prompt, optionally followed by a flow of steps. Some steps are agent
 are decisions, which choose a case and so the arm that runs next. A trigger that is armed fires on
 a schedule or on a webhook, and each firing becomes a run: started if there is a slot, queued if
 the run limit is reached, skipped if the task is busy. The operator and visiting agents can also
-start runs by hand, or backfill the days a task missed. The settings, the task's agent, the task
-and the step decide between them the endpoint, the model, the system prompt's layers and the
-server scope. Each step may use the tools and resources of the MCP servers in that scope, and
-leaves a run step with its output and any artifacts. Finished runs are kept until
-retention deletes them.
+start runs by hand, or backfill the days a task missed. The settings and the task's agent decide
+the endpoint and the server scope, and the task and the step can each choose another model. The
+settings, the task and the step each add a layer to the system prompt. Each step may use the tools
+and resources of the MCP servers in that scope, and leaves a run step with its output and any
+artifacts. Finished runs are kept until retention deletes them.

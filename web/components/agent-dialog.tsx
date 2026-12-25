@@ -11,14 +11,7 @@ import {
   SetAgentApiKeyDocument,
   UpdateAgentDocument,
 } from "@/__generated__/graphql/graphql";
-import {
-  ComboboxField,
-  InputField,
-  NumberField,
-  SwitchField,
-  TextareaField,
-  useAppForm,
-} from "@/components/app-form";
+import { ComboboxField, InputField, NumberField, useAppForm } from "@/components/app-form";
 import { DialogLayout } from "@/components/dialog-layout";
 import { FieldRow } from "@/components/field-row";
 import { ModelSelectField } from "@/components/model-select-field";
@@ -52,8 +45,6 @@ interface Draft {
   baseUrl: string;
   apiKey: string;
   model: string;
-  systemPrompt: string;
-  replaceSystemPrompt: boolean;
   reasoningReplay: AgentsReasoningReplayEnum;
   maxTokens: number | null;
   temperature: number | null;
@@ -79,8 +70,6 @@ const toDraft = (agent?: AgentFieldsFragment): Draft => ({
   // Write-only, and never sent back: blank means "keep whatever is stored".
   apiKey: "",
   model: agent?.model ?? "",
-  systemPrompt: agent?.systemPrompt ?? "",
-  replaceSystemPrompt: agent?.replaceSystemPrompt ?? false,
   reasoningReplay: agent?.reasoningReplay ?? AgentsReasoningReplayEnum.Inherit,
   maxTokens: shown(agent?.maxTokens ?? -1),
   temperature: shown(agent?.temperature ?? -1),
@@ -221,22 +210,6 @@ export function AgentDialog({
             description="Opening the list asks this profile's endpoint for its models, so save a new base URL first."
             defaultLabel="Default from Settings"
             agentId={agent?.id}
-          />
-
-          <TextareaField
-            form={form}
-            name="systemPrompt"
-            label="System prompt"
-            description={doc("systemPrompt")}
-            rows={3}
-            placeholder="(adds nothing)"
-          />
-          <SwitchField
-            form={form}
-            name="replaceSystemPrompt"
-            label="Replace the prompts below"
-            description={doc("replaceSystemPrompt")}
-            className="rounded-md border p-3"
           />
 
           <RadioGroupField

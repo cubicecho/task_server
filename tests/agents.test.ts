@@ -49,8 +49,6 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   baseUrl: "",
   apiKey: "",
   model: "",
-  systemPrompt: "",
-  replaceSystemPrompt: false,
   maxTokens: -1,
   temperature: -1,
   maxToolIterations: -1,
@@ -89,8 +87,6 @@ const GOLDEN: {
     name: "every column filled in",
     agent: {
       model: "gpt-5",
-      systemPrompt: "profile prompt",
-      replaceSystemPrompt: true,
       maxTokens: 4000,
       temperature: 1.5,
       maxToolIterations: 3,
@@ -105,7 +101,6 @@ const GOLDEN: {
     },
     expected: {
       model: "gpt-5",
-      systemPrompt: "profile prompt",
       maxTokens: 4000,
       temperature: 1.5,
       maxToolIterations: 3,
@@ -158,7 +153,6 @@ const GOLDEN: {
     agent: {
       baseUrl: "  ",
       model: " \t",
-      systemPrompt: "\n\n",
       toolSelectModel: " ",
       compactionModel: " ",
     },
@@ -166,34 +160,11 @@ const GOLDEN: {
   },
   {
     name: "a padded string is trimmed on the way in",
-    agent: { model: "  gpt-5 ", systemPrompt: "\n  be brief\n", toolSelectModel: " tiny " },
+    agent: { model: "  gpt-5 ", toolSelectModel: " tiny " },
     expected: {
       model: "gpt-5",
-      systemPrompt: "server prompt\n\nbe brief",
       toolSelectModel: "tiny",
     },
-  },
-  {
-    name: "a profile's prompt adds to the server's",
-    agent: { systemPrompt: "profile prompt" },
-    expected: { systemPrompt: "server prompt\n\nprofile prompt" },
-  },
-  {
-    name: "a profile's prompt set to replace takes the server's place",
-    agent: { systemPrompt: "profile prompt", replaceSystemPrompt: true },
-    expected: { systemPrompt: "profile prompt" },
-  },
-  {
-    name: "a profile's prompt adds to nothing where the server has none",
-    settings: { systemPrompt: "" },
-    agent: { systemPrompt: "profile prompt" },
-    expected: { systemPrompt: "profile prompt" },
-  },
-  {
-    // A blank prompt is no part at all, so its mode has nothing to say.
-    name: "a blank profile prompt set to replace leaves the server's alone",
-    agent: { systemPrompt: " ", replaceSystemPrompt: true },
-    expected: {},
   },
   {
     name: "an empty string in settings stays empty under a profile that inherits it",
@@ -202,13 +173,10 @@ const GOLDEN: {
     expected: { model: "gpt-5" },
   },
   {
-    // The one row that moved when the merge became agent-core's: the resolver joins prompt
-    // parts and trims the result, so the server's prompt loses its padding once a profile is in
-    // play. With no profile the settings row is returned untouched, padding and all.
-    name: "a settings prompt with space around it, under a profile that inherits it",
+    name: "the settings' prompt is left as it was written",
     settings: { systemPrompt: "  server prompt\n" },
     agent: { model: "gpt-5" },
-    expected: { model: "gpt-5", systemPrompt: "server prompt" },
+    expected: { model: "gpt-5" },
   },
   {
     name: "a profile turns compaction on where settings leaves it off",

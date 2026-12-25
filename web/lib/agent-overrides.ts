@@ -2,7 +2,6 @@
 export interface ProfileColumns {
   baseUrl: string;
   model: string;
-  systemPrompt: string;
   reasoningReplay: string;
   maxTokens: number;
   temperature: number;
@@ -45,9 +44,6 @@ export function overrides(agent: ProfileColumns): string[] {
   }
   if (agent.model) {
     said.push(agent.model);
-  }
-  if (agent.systemPrompt) {
-    said.push("system prompt");
   }
   if (agent.reasoningReplay !== "inherit") {
     said.push(REPLAY_PHRASE[agent.reasoningReplay] ?? `thinking: ${agent.reasoningReplay}`);

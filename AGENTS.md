@@ -415,23 +415,21 @@ and `server/runner/profile.ts` lays the profile over the settings row and hands 
 result. The laying-over is agent-core's `resolveAgentSpec`: each row is projected to a spec
 layer, a column at its inherit sentinel becoming a field the layer does not have, and only the
 settings columns are copied back. `tests/agents.test.ts` holds the whole sentinel matrix as a
-table of rows; the one thing the resolver does that the old merge did not is trim the server's
-system prompt when a profile is in play. Nothing downstream branches: `agent.ts`, `flow.ts` and `llm.ts` read one `Settings`
+table of rows. Nothing downstream branches: `agent.ts`, `flow.ts` and `llm.ts` read one `Settings`
 exactly as they always did, which is why per-task endpoints cost the agent loop nothing. Blank
 is inherit, and the sentinel differs by column because zero is a real answer for most of them —
 `""` for text, `-1` for a number, the word `inherit` for `toolDiscovery`, `toolExecution`,
 `reasoningReplay` and `serverInstructions` — the last a boolean in settings, and `on`/`off` here.
 
-**A step's system prompt is layers that add up.** Settings, then the profile, then the task,
-then the step: each adds after the ones below it unless its `replaceSystemPrompt` is on, and a
-blank one is no layer, its switch included, so a switch left on over an emptied box cannot send
-a step no system prompt. The profile's layer is the resolver's — `agentLayer` writes its `system`
-part with `mode: "extend"`, or `replace` with the switch on. The task's and the step's are stacked by
-`stackSystemPrompt` in `server/runner/system-prompt.ts`, after which `flow.ts` puts the untrusted
-preface and a decision's instruction, so no layer can replace them. The task's own first step is
-no step: its layer is the task's, once. Every row that
-had a prompt when the column arrived was migrated to replace, so the upgrade changed no running
-task's prompt; a new row adds.
+**A step's system prompt is layers that add up.** Settings, then the task, then the step: each adds
+after the ones below it unless its `replaceSystemPrompt` is on, and a blank one is no layer, its
+switch included, so a switch left on over an emptied box cannot send a step no system prompt.
+`stackSystemPrompt` in `server/runner/system-prompt.ts` stacks them, after which `flow.ts` puts the
+untrusted preface and a decision's instruction, so no layer can replace them. The task's own first
+step is no step: its layer is the task's, once. A profile has no system prompt: prompts belong to
+the task. It had one once, and the migration that dropped it first wrote each profile's text onto
+the tasks that ran on it, its replace switch with it, so no task was told anything new.
+`tests/system-prompt.test.ts` holds both that and the migration that added the switch.
 
 `reasoningReplay` is agent-core's own `model.reasoningReplay` — which of the model's replies
 carry its thinking back to it — and is laid over by the resolver like any spec field. The one
@@ -444,8 +442,8 @@ column's word is not one `ReasoningReplay` accepts. The settings default is `all
 `toolExecution` and `serverInstructions` are the two columns a spec has no field for, so they are
 laid over in `resolveConfig` by hand rather than by the resolver.
 
-Beside the system prompt, the key is the one column that is not a plain override. A profile naming
-a `baseUrl` of its own never inherits `settings.apiKey` or `$OPENAI_API_KEY` — it uses its own key
+The key is the one column that is not a plain override. A profile naming a `baseUrl` of its own
+never inherits `settings.apiKey` or `$OPENAI_API_KEY` — it uses its own key
 or `NO_KEY`, agent-core's constant for "there is no key here, do not fall through to the
 environment". A credential issued for one endpoint has no business being posted to another. A
 profile on the *same* endpoint inherits it like anything else. The rule is agent-core's

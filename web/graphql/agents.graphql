@@ -6,8 +6,6 @@ fragment AgentFields on Agent {
   description
   baseUrl
   model
-  systemPrompt
-  replaceSystemPrompt
   maxTokens
   temperature
   maxToolIterations

@@ -5,7 +5,6 @@ import { overrides, type ProfileColumns } from "../web/lib/agent-overrides.ts";
 const columns = (over: Partial<ProfileColumns> = {}): ProfileColumns => ({
   baseUrl: "",
   model: "",
-  systemPrompt: "",
   reasoningReplay: "inherit",
   maxTokens: -1,
   temperature: -1,
