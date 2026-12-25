@@ -761,9 +761,10 @@ a silenced webhook keeps its id, so it can be armed again without the sender hav
 repointed, and a paused schedule is not one you have to remember to rebuild. The task's own
 switch overrides all of them — disabling a task disables its triggers with it.
 
-Both halves of a trigger are checked when it is written, over the UI or the API alike, because
-either mistake produces the same thing — a row that looks armed and never runs. A cron
-expression the scheduler cannot parse is refused, and so is an `event` trigger with no id.
+A trigger is checked when it is written, over the UI or the API alike, because each of these
+mistakes produces the same thing — a row that looks armed and never runs. A cron expression the
+scheduler cannot parse is refused, and so are a time zone it does not know and an `event` trigger
+with no id.
 
 ## Retention
 

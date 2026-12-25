@@ -8,6 +8,21 @@ import { AFTER_COMMIT_MS, fireTask } from "../runner/run.ts";
 
 export const isValidCron = (expression: string) => validate(expression);
 
+/**
+ * Whether the scheduler can run a trigger in a time zone.
+ *
+ * @param zone - The zone's name, or an offset such as `+05:30`. Empty is not a zone.
+ * @returns True when `Intl` accepts it, which is what node-cron reads a zone with.
+ */
+export function isValidTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 interface Entry {
   task: ScheduledTask;
   cron: string;
