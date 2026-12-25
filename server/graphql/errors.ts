@@ -9,6 +9,7 @@ export type RefusalCode =
   | "BAD_RANGE"
   | "BAD_RUN_DATE"
   | "BAD_STEPS"
+  | "BAD_TIMEZONE"
   | "FORBIDDEN"
   | "NO_SCHEDULE"
   | "NOT_FOUND"

@@ -195,8 +195,8 @@ asked about its own day. They run side by side up to the run limit in Settings; 
 side by side" for a task whose days build on each other, and they go one at a time. Days that
 already have a run that finished `ok` are left out unless you untick "Skip days that already
 ran". A range ends today at the latest and covers at
-most 366 days, and a task with no enabled cron trigger is refused: with no schedule there is no
-day it would have run on, so it is caught up a day at a time.
+most 366 days, and a task with no enabled cron trigger that can fire is refused: with no schedule
+there is no day it would have run on, so it is caught up a day at a time.
 
 Flows are capped at 64 executed steps and 8 levels of nesting per run, which is what stops a
 mis-parented tree from running away. Edit one on a task's page, either as cards or as YAML —
@@ -761,9 +761,11 @@ a silenced webhook keeps its id, so it can be armed again without the sender hav
 repointed, and a paused schedule is not one you have to remember to rebuild. The task's own
 switch overrides all of them — disabling a task disables its triggers with it.
 
-Both halves of a trigger are checked when it is written, over the UI or the API alike, because
-either mistake produces the same thing — a row that looks armed and never runs. A cron
-expression the scheduler cannot parse is refused, and so is an `event` trigger with no id.
+A trigger is checked when it is written, over the UI or the API alike, because each of these
+mistakes produces the same thing — a row that looks armed and never runs. A cron expression the
+scheduler cannot parse is refused, and so are a time zone it does not know and an `event` trigger
+with no id. One already stored with a bad expression or zone is logged and left out of the
+schedule each time that is rebuilt, and every other trigger is still armed.
 
 ## Retention
 

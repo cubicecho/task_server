@@ -410,3 +410,91 @@ test("a trigger's addresses are stored in the shape they are matched in", async 
   );
   expect(edited.event).toBe("later");
 });
+
+/** Creates a task to hang a test's triggers on, and answers with its id. */
+async function newTask(name: string) {
+  const { createTask: task } = await run(
+    `mutation Create($name: String!) { createTask(values: { name: $name, prompt: "p" }) { id } }`,
+    { name },
+  );
+  return task.id;
+}
+
+/** Stores a trigger past the write check, as one saved before the check existed was. */
+async function storeTrigger(taskId: string, cron: string, timezone: string) {
+  const { db } = await import("../server/db/client.ts");
+  const { triggers } = await import("../server/db/schema.ts");
+  const [trigger] = await db
+    .insert(triggers)
+    .values({ taskId, kind: "cron", cron, timezone })
+    .returning();
+  return trigger;
+}
+
+const updateTrigger = (id: string, set: string) =>
+  graphql({
+    schema,
+    source: `mutation Edit($id: String!) {
+       updateTrigger(set: ${set}, where: { id: { eq: $id } }) { id enabled timezone }
+     }`,
+    variableValues: { id },
+  });
+
+test("a new trigger with an unknown time zone is refused by name, and not stored", async () => {
+  const taskId = await newTask("lost");
+
+  const rejected = await graphql({
+    schema,
+    source: `mutation Create($taskId: String!) {
+       createTrigger(values: { taskId: $taskId, cron: "0 9 * * *", timezone: "Nope/Zone" }) { id }
+     }`,
+    variableValues: { taskId },
+  });
+
+  expect(refusalCode(rejected)).toBe("BAD_TIMEZONE");
+  expect(rejected.errors?.[0]?.message).toContain("Nope/Zone");
+  const { triggers } = await run<Rows>(
+    `query T($id: String!) { triggers(where: { taskId: { eq: $id } }) { id } }`,
+    { id: taskId },
+  );
+  expect(triggers).toEqual([]);
+});
+
+test("moving a trigger to an unknown time zone is refused, and it keeps the one it had", async () => {
+  const trigger = await storeTrigger(await newTask("moved"), "0 9 * * *", "UTC");
+
+  const rejected = await updateTrigger(trigger.id, `{ timezone: "Nope/Zone" }`);
+
+  expect(refusalCode(rejected)).toBe("BAD_TIMEZONE");
+  const { triggers } = await run<Rows>(
+    `query T($id: String!) { triggers(where: { id: { eq: $id } }) { timezone } }`,
+    { id: trigger.id },
+  );
+  expect(triggers).toEqual([{ timezone: "UTC" }]);
+});
+
+test("a padded time zone is stored trimmed", async () => {
+  const trigger = await storeTrigger(await newTask("padded zone"), "0 9 * * *", "UTC");
+
+  const edited = await updateTrigger(trigger.id, `{ timezone: " America/Chicago " }`);
+
+  expect(edited.errors).toBeUndefined();
+  expect(edited.data?.updateTrigger).toMatchObject({ timezone: "America/Chicago" });
+});
+
+test("a trigger already stored with an unknown time zone can still be disabled", async () => {
+  const trigger = await storeTrigger(await newTask("stuck"), "0 9 * * *", "Nope/Zone");
+
+  const edited = await updateTrigger(trigger.id, "{ enabled: false }");
+
+  expect(edited.errors).toBeUndefined();
+  expect(edited.data?.updateTrigger).toMatchObject({ enabled: false });
+});
+
+test("a stored bad expression does not hide an unknown time zone added to it", async () => {
+  const trigger = await storeTrigger(await newTask("twice wrong"), "every tuesday", "UTC");
+
+  const rejected = await updateTrigger(trigger.id, `{ timezone: "Nope/Zone" }`);
+
+  expect(refusalCode(rejected)).toBe("BAD_TIMEZONE");
+});

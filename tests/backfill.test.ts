@@ -238,6 +238,27 @@ test("a task with no enabled schedule is refused, since no day is one it would h
   }
 });
 
+test("a backfill leaves out a trigger that cannot fire, and queues the days of one that can", async () => {
+  const row = await task("one bad zone", [
+    ["0 9 * * *", "Nope/Zone"],
+    ["every day", ""],
+    ["0 9 * * 1", "UTC"],
+  ]);
+
+  const { queued } = await backfill.backfillTask({ taskId: row.id, from: WEEK[0], to: WEEK[6] });
+
+  expect(queued.map((run) => run.runDate)).toEqual([WEEK[0]]);
+});
+
+test("a task whose only trigger has an unknown time zone is refused as having no schedule", async () => {
+  const row = await task("only a bad zone", [["0 9 * * *", "Nope/Zone"]]);
+
+  const rejected = await backfillOverGraphql(row.id, WEEK[0], WEEK[6]);
+
+  expect(refusalCode(rejected)).toBe("NO_SCHEDULE");
+  expect(await runsOf(row.id)).toHaveLength(0);
+});
+
 test("a range that is backwards, reaches past today, is too long, or names no real day is refused", async () => {
   const row = await task("bad ranges", [["0 9 * * *", ""]]);
   const tomorrow = dayOf(new Date(Date.now() + 86_400_000));

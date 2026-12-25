@@ -36,7 +36,13 @@ import * as mcpPrompts from "../runner/mcp-prompts.ts";
 import * as mcpResources from "../runner/mcp-resources.ts";
 import { resolveConfig } from "../runner/profile.ts";
 import { drainSoon, runningRunIds, runningTaskIds, runTask, stopTask } from "../runner/run.ts";
-import { flush, isValidCron, state as scheduleState, syncSoon } from "../scheduler/cron.ts";
+import {
+  flush,
+  isValidCron,
+  isValidTimeZone,
+  state as scheduleState,
+  syncSoon,
+} from "../scheduler/cron.ts";
 import {
   exportAgent,
   exportSecrets,
@@ -209,8 +215,8 @@ const { entities } = buildSchema(db, {
       },
     },
     triggers: {
-      // A trigger nothing can fire — a bad expression, or a webhook with no address — is
-      // caught here rather than becoming a row that looks armed and silently never runs.
+      // A trigger nothing can fire — a bad expression, an unknown zone, or a webhook with
+      // no address — is caught here rather than becoming a row that looks armed and never runs.
       before: ({ args, tx }) => vetTrigger(tx, args),
       after: () => syncSoon(),
     },
@@ -234,18 +240,18 @@ const { entities } = buildSchema(db, {
 });
 
 /**
- * Trims a trigger's addresses into the shape they are matched in, and refuses a write that
- * would store one nothing can ever fire.
+ * Trims a trigger's addresses and zone into the shape they are matched in, and refuses a write
+ * that would store one nothing can ever fire.
  *
- * Both failures look identical from the outside — a row in the table, `enabled: true`, that
- * never runs — because the two things that read these columns can only skip what they cannot
- * use. The scheduler logs a cron expression it cannot parse and moves on; `POST /webhooks/<id>`
- * matches on the id, so a `kind: "event"` trigger with no id is an address nobody can reach.
- * Caught here, at the write, both are a message the client can act on.
+ * Every such failure looks identical from the outside — a row in the table, `enabled: true`,
+ * that never runs — because the two things that read these columns can only skip what they
+ * cannot use. The scheduler logs an expression it cannot parse or a zone it does not know and
+ * moves on; `POST /webhooks/<id>` matches on the id, so a `kind: "event"` trigger with no id is
+ * an address nobody can reach. Caught here, at the write, each is a message the client can act on.
  *
- * The sweep also trims, so that the value judged here is the value stored. Both columns are
- * matched against exactly — a webhook id against the URL path, an expression against the
- * scheduler's parser — and a padded one is unfireable in the same silent way an empty one is,
+ * The sweep also trims, so that the value judged here is the value stored. The columns are
+ * matched against exactly — a webhook id against the URL path, an expression and a zone by the
+ * scheduler — and a padded one is unfireable in the same silent way an empty one is,
  * while looking far more plausible in the table. Judging a trimmed copy and storing the padded
  * original is what let `" deploy "` through a guard whose whole purpose is to stop it.
  *
@@ -257,7 +263,7 @@ const { entities } = buildSchema(db, {
 async function vetTrigger(tx: typeof db, args: unknown) {
   const { created, changed } = writesOf(args);
   for (const written of [...created, ...changed.map(({ set }) => set)]) {
-    for (const column of ["cron", "event"]) {
+    for (const column of ["cron", "event", "timezone"]) {
       const value = written[column];
       if (typeof value === "string") {
         written[column] = value.trim();
@@ -288,27 +294,59 @@ const NEW_TRIGGER = {
   kind: triggers.kind.default,
   cron: triggers.cron.default,
   event: triggers.event.default,
+  timezone: triggers.timezone.default,
 };
 
-/** Why nothing could ever fire this trigger, if nothing could. */
-function triggerProblem(row: Record<string, unknown>): GraphQLError | undefined {
+/**
+ * Lists every reason nothing could ever fire a trigger.
+ *
+ * @param row - The trigger's columns, as they are or would be stored.
+ * @returns A refusal for each problem, or none for a trigger that can fire.
+ */
+function triggerProblems(row: Record<string, unknown>): GraphQLError[] {
+  const problems: GraphQLError[] = [];
   const cron = String(row.cron ?? "");
+  const timezone = String(row.timezone ?? "");
   if (cron && !isValidCron(cron)) {
-    return refusal("BAD_CRON", `"${cron}" is not a cron expression this scheduler can read.`);
+    problems.push(
+      refusal("BAD_CRON", `"${cron}" is not a cron expression this scheduler can read.`),
+    );
   }
   if (row.kind === "cron" && !cron) {
-    return refusal("BAD_CRON", "A cron trigger needs an expression — without one it never fires.");
+    problems.push(
+      refusal("BAD_CRON", "A cron trigger needs an expression — without one it never fires."),
+    );
   }
   if (row.kind === "event" && !row.event) {
-    return refusal("BAD_EVENT", "An event trigger needs a webhook id — it is the whole address.");
+    problems.push(
+      refusal("BAD_EVENT", "An event trigger needs a webhook id — it is the whole address."),
+    );
   }
+  const hasUnknownZone = timezone !== "" && !isValidTimeZone(timezone);
+  if (hasUnknownZone) {
+    problems.push(
+      refusal(
+        "BAD_TIMEZONE",
+        `"${timezone}" is not a time zone this server knows. Use an IANA name such as ` +
+          "`America/Chicago`, or leave it empty for the server's own.",
+      ),
+    );
+  }
+  return problems;
 }
 
-/** Throws for what is wrong with `row` and was not already wrong with the row it replaces. */
+/**
+ * Refuses a write that leaves a trigger with a problem it did not already have.
+ *
+ * @param row - The trigger as the write would store it.
+ * @param [stored] - The row it replaces, when there is one.
+ * @throws The first problem `row` has and `stored` does not.
+ */
 function refuseTrigger(row: Record<string, unknown>, stored?: Record<string, unknown>) {
-  const problem = triggerProblem(row);
-  if (problem && problem.message !== (stored && triggerProblem(stored))?.message) {
-    throw problem;
+  const known = new Set(stored && triggerProblems(stored).map((problem) => problem.message));
+  const introduced = triggerProblems(row).find((problem) => !known.has(problem.message));
+  if (introduced) {
+    throw introduced;
   }
 }
 
@@ -1049,8 +1087,8 @@ const baseSchema = new GraphQLSchema({
  * there be no unguarded path — `permissions.ts` says who may call what, and this is the only
  * place it is put on.
  *
- * `allowExternalErrors` stays at its default: a refusal that came from a resolver — the cron
- * expression `vetTrigger` will not store, the delete `refuseWhileRunning` holds off — is the
+ * `allowExternalErrors` stays at its default: a refusal that came from a resolver — the
+ * trigger `vetTrigger` will not store, the delete `refuseWhileRunning` holds off — is the
  * whole of what the caller needs told, and replacing it with `Forbidden` would lose it.
  */
 export const schema = applyPermissions(baseSchema, permissions, {
