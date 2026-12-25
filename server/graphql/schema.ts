@@ -245,9 +245,9 @@ const { entities } = buildSchema(db, {
  *
  * Every such failure looks identical from the outside — a row in the table, `enabled: true`,
  * that never runs — because the two things that read these columns can only skip what they
- * cannot use. The scheduler logs an expression it cannot parse or a zone it does not know and moves on;
- * `POST /webhooks/<id>` matches on the id, so a `kind: "event"` trigger with no id is an address
- * nobody can reach. Caught here, at the write, each is a message the client can act on.
+ * cannot use. The scheduler logs an expression it cannot parse or a zone it does not know and
+ * moves on; `POST /webhooks/<id>` matches on the id, so a `kind: "event"` trigger with no id is
+ * an address nobody can reach. Caught here, at the write, each is a message the client can act on.
  *
  * The sweep also trims, so that the value judged here is the value stored. The columns are
  * matched against exactly — a webhook id against the URL path, an expression and a zone by the
