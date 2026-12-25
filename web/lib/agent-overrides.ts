@@ -29,6 +29,25 @@ const REPLAY_PHRASE: Record<string, string> = {
   none: "thinking not sent back",
 };
 
+/** What a word column holds when it is left to settings. */
+const INHERIT_WORD = "inherit";
+
+/**
+ * Whether a number column is set on the profile.
+ *
+ * @param value - The column's value.
+ * @returns true for zero and up; a negative number is inherit.
+ */
+const isNumberSet = (value: number) => value >= 0;
+
+/**
+ * Whether a word column is set on the profile.
+ *
+ * @param word - The column's value.
+ * @returns true for any word but `inherit`.
+ */
+const isWordSet = (word: string) => word !== INHERIT_WORD;
+
 /**
  * What a profile changes, one phrase per column that is not at its inherit sentinel.
  *
@@ -45,37 +64,37 @@ export function overrides(agent: ProfileColumns): string[] {
   if (agent.model) {
     said.push(agent.model);
   }
-  if (agent.reasoningReplay !== "inherit") {
+  if (isWordSet(agent.reasoningReplay)) {
     said.push(REPLAY_PHRASE[agent.reasoningReplay] ?? `thinking: ${agent.reasoningReplay}`);
   }
-  if (agent.maxTokens >= 0) {
+  if (isNumberSet(agent.maxTokens)) {
     said.push(`${agent.maxTokens} tokens`);
   }
-  if (agent.temperature >= 0) {
+  if (isNumberSet(agent.temperature)) {
     said.push(`temp ${agent.temperature}`);
   }
-  if (agent.maxToolIterations >= 0) {
+  if (isNumberSet(agent.maxToolIterations)) {
     said.push(`${agent.maxToolIterations} tool steps`);
   }
-  if (agent.toolDiscovery !== "inherit") {
+  if (isWordSet(agent.toolDiscovery)) {
     said.push(agent.toolDiscovery);
   }
   if (agent.toolSelectModel) {
     said.push(`picks tools with ${agent.toolSelectModel}`);
   }
-  if (agent.toolExecution !== "inherit") {
+  if (isWordSet(agent.toolExecution)) {
     said.push(EXECUTION_PHRASE[agent.toolExecution] ?? `tools: ${agent.toolExecution}`);
   }
-  if (agent.serverInstructions !== "inherit") {
+  if (isWordSet(agent.serverInstructions)) {
     said.push(agent.serverInstructions === "on" ? "server instructions" : "no server instructions");
   }
   if (agent.compactionModel) {
     said.push(`compacts with ${agent.compactionModel}`);
   }
-  if (agent.requestTimeoutSeconds >= 0) {
+  if (isNumberSet(agent.requestTimeoutSeconds)) {
     said.push(`${agent.requestTimeoutSeconds}s of silence`);
   }
-  if (agent.maxRetries >= 0) {
+  if (isNumberSet(agent.maxRetries)) {
     said.push(`${agent.maxRetries} retries`);
   }
   return said;
