@@ -14,6 +14,11 @@ When the question is what to build or adopt *next* rather than how this works to
 Single package, no workspaces: `server/` (Express 5 + graphql-yoga + Drizzle), `web/` (Vite +
 React 19 + TanStack Router/Query + shadcn), `tests/` (Vitest).
 
+## Project notes
+
+- [Domain model](_agents/domain-model.md): concepts, actors, lifecycles, invariants, glossary. Name
+  things in its terms, and update it in the commit that changes a concept.
+
 ## Commands
 
 ```bash
@@ -93,11 +98,10 @@ one, takes over a lock whose holder is gone, and does nothing at all for a `post
 `./data` with a host process is still on its own — that case is what `DATABASE_URL` is for.
 
 **Hand-written GraphQL fields go in `server/graphql/`**, beside the generated entities:
-`models`, `mcpStatus`, `lanMcpServers`, `schedule`, `runEvents`, `agentSpec`, `agentSpecSecrets`,
-`agentSpecPreview` on the query side;
-`runTask`, `stopTask`, `reconnectMcp`, `setApiKey`, `setAgentApiKey`, `importAgentSpec` on the
-mutation side. Give every one of them a `description` — it is what an agent on `/mcp` reads to
-decide whether to call it.
+`models`, `mcpStatus`, `lanMcpServers`, `schedule` and `runEvents` on the query side;
+`runTask`, `stopTask`, `reconnectMcp`, `setApiKey` and `setAgentApiKey` on the mutation side.
+Give every one of them a `description` — it is what an agent on `/mcp` reads to decide whether to
+call it.
 
 **A trigger that fires at a task that cannot start leaves a row either way.** `startTask` refuses
 it — right for a person or an agent, who are told on the spot — but nothing is watching a cron
@@ -412,45 +416,35 @@ and `server/runner/profile.ts` lays the profile over the settings row and hands 
 result. The laying-over is agent-core's `resolveAgentSpec`: each row is projected to a spec
 layer, a column at its inherit sentinel becoming a field the layer does not have, and only the
 settings columns are copied back. `tests/agents.test.ts` holds the whole sentinel matrix as a
-table of rows; the one thing the resolver does that the old merge did not is trim the server's
-system prompt when a profile is in play. Nothing downstream branches: `agent.ts`, `flow.ts` and `llm.ts` read one `Settings`
+table of rows. Nothing downstream branches: `agent.ts`, `flow.ts` and `llm.ts` read one `Settings`
 exactly as they always did, which is why per-task endpoints cost the agent loop nothing. Blank
 is inherit, and the sentinel differs by column because zero is a real answer for most of them —
 `""` for text, `-1` for a number, the word `inherit` for `toolDiscovery`, `toolExecution`,
 `reasoningReplay` and `serverInstructions` — the last a boolean in settings, and `on`/`off` here.
 
-**A step's system prompt is layers that add up.** Settings, then the profile, then the task,
-then the step: each adds after the ones below it unless its `replaceSystemPrompt` is on, and a
-blank one is no layer, its switch included, so a switch left on over an emptied box cannot send
-a step no system prompt. The profile's layer is the resolver's — `agentLayer` writes its `system`
-part with `mode: "extend"`, or `replace` with the switch on, and that mode is what an exported
-spec carries; an imported part with no mode overwrites in place, which is what every export
-before this said, so it arrives replacing. The task's and the step's are stacked by
-`stackSystemPrompt` in `server/runner/system-prompt.ts`, after which `flow.ts` puts the untrusted
-preface and a decision's instruction, so no layer can replace them. The task's own first step is
-no step: its layer is the task's, once. The two halves stay apart as far as `runAgent`, which
-joins them for a plain model and, on an ai-router agent, sends the host half as the leading
-system message and the task half as an `agent_core.prompt` part named `task`. Every row that
-had a prompt when the column arrived was migrated to replace, so the upgrade changed no running
-task's prompt; a new row adds.
+**A step's system prompt is layers that add up.** Settings, then the task, then the step: each adds
+after the ones below it unless its `replaceSystemPrompt` is on, and a blank one is no layer, its
+switch included, so a switch left on over an emptied box cannot send a step no system prompt.
+`stackSystemPrompt` in `server/runner/system-prompt.ts` stacks them, after which `flow.ts` puts the
+untrusted preface and a decision's instruction, so no layer can replace them. The task's own first
+step is no step: its layer is the task's, once. A profile has no system prompt: prompts belong to
+the task. It had one once, and the migration that dropped it first wrote each profile's text onto
+the tasks that ran on it, its replace switch with it, so no task was told anything new.
+`tests/system-prompt.test.ts` holds both that and the migration that added the switch.
 
 `reasoningReplay` is agent-core's own `model.reasoningReplay` — which of the model's replies
 carry its thinking back to it — and is laid over by the resolver like any spec field. The one
 wrinkle is a spelling: agent-core's `tool-loop` is `tool_loop` in both columns, because a GraphQL
 enum value cannot hold a hyphen and the driver names one it cannot spell `Option<n>`.
-`replayPolicy` and `replayColumn` in `profile.ts` translate, at the layers, at the import and in
-`agent.ts`, and nowhere else; the typecheck catches a fourth place that forgets, since the
+`replayPolicy` and `replayColumn` in `profile.ts` translate, at the layers and in
+`agent.ts`, and nowhere else; the typecheck catches a third place that forgets, since the
 column's word is not one `ReasoningReplay` accepts. The settings default is `all`, agent-core's.
 
 `toolExecution` and `serverInstructions` are the two columns a spec has no field for, so they are
-laid over in `resolveConfig` by hand rather than by the resolver, and they travel in an export
-under this server's own extension, `extensions["com.cubicecho.task-server"]` (`SPEC_EXTENSION` in
-`profile.ts`) — the format's place for what a host has a name for and it does not, and kept by
-every reader where an unknown key under `tools` would be dropped on the way back in. The import
-reads that one extension and drops every other, as before.
+laid over in `resolveConfig` by hand rather than by the resolver.
 
-Beside the system prompt, the key is the one column that is not a plain override. A profile naming
-a `baseUrl` of its own never inherits `settings.apiKey` or `$OPENAI_API_KEY` — it uses its own key
+The key is the one column that is not a plain override. A profile naming a `baseUrl` of its own
+never inherits `settings.apiKey` or `$OPENAI_API_KEY` — it uses its own key
 or `NO_KEY`, agent-core's constant for "there is no key here, do not fall through to the
 environment". A credential issued for one endpoint has no business being posted to another. A
 profile on the *same* endpoint inherits it like anything else. The rule is agent-core's
@@ -471,81 +465,6 @@ scope written twice is scope that disagrees.
 Profiles are the operator's on both sides: they carry an endpoint, a key and the tool scope,
 which is the settings row's own argument. `agentId` on a task stays readable, so an agent on
 `/mcp` can see that a task runs on a profile without being able to read or choose one.
-
-**A step on an ai-router agent is a thin client of it.** ai-router serves agents at `/v1`, the
-agent's name as the model, and marks each on `GET /models` with `"agent_core": { "kind": "agent"
-}`. `server/runner/remote-agent.ts` reads that mark once per endpoint, key and model — a copy of
-min-agent's until agent-core reads it
-([agent-core#238](https://github.com/cubicecho/agent-core/issues/238)), when the file goes — and
-`runAgent` then runs the loop under `remoteAgent: true`. The agent keeps its own tools,
-compaction, pruning, tool loading and context window, so no preselection, compaction model or
-window lookup is asked of an endpoint that serves agents and no plain model. The sampling and the
-system prompt are sent as for any step: the settings' and the profile's prompt becomes the
-agent's `host` prompt part, and the task's and the step's an app part, `task`, after it.
-
-Such a run reaches only the MCP servers its profile names, and **none where it names none** —
-the one place an empty `mcpServerIds` is not every server, since every server this one dials
-would otherwise reach the agent as tools of the app's. `configForTask` narrows the hook session
-the same way, and `runAgent` checks again per step, for a step whose model is an agent on a
-profile that is not. A server that is named reaches the agent as app tools, handed back to run
-here through `mcp.call`.
-
-What the agent did lives on the router. Its progress events are forwarded to the run's bus (each
-carries its own `seq`), its own tool calls are added to the step's `toolCalls` from them, and
-`run_steps.remoteRunId` keeps the router's run id, which the run page shows. A decision answered
-in prose is read back on the settings row's own endpoint instead, and goes straight to `default`
-when that is an agent too. The listing is asked on the run's signal, so a stop is a stop before
-the first request as well. Known gaps: a stop ends this server's loop but not the router's run,
-which an `Idempotency-Key` keeps alive until ai-router has a cancel
-([ai-router#27](https://github.com/cubicecho/ai-router/issues/27)); and the silence watchdog
-does not see the router's keep-alive comments
-([agent-core#239](https://github.com/cubicecho/agent-core/issues/239)), so a router profile
-wants a generous `requestTimeoutSeconds`.
-
-**A profile leaves and arrives as an agent spec, and the columns are still the only copy.**
-`agentSpec` writes one as a `cubicecho.agent/2` document and `importAgentSpec` reads one back,
-with `agentSpecPreview` answering what the write would do, from the same three arguments and
-without doing it. All three are in `server/graphql/agent-spec.ts`, and the parsing, the
-redaction and the document's shape are agent-core's — `parseSpec`, `exportSpec` — not rewritten
-here. A `cubicecho.agent/1` file, which is every export made before agent-core 7, is run through
-`upgradeSpec` first rather than refused, and what the conversion lost is a warning beside the
-parser's. The export is `agentLayer` with a name on it, so a file says what a run on the profile is
-told and nothing a run is not; it carries no key, and `exportSpec` takes `env` and `headers` off
-every bundled server. A secret written into a server's `args` or `url` still travels, since
-cutting it would point the document at a different server; `agentSpecSecrets` answers where
-agent-core's `findSpecSecrets` thinks one is — the place and the reason, never the value — and
-the export button says it in a warning once the file is saved. It is a guess both ways, and a
-warning rather than a refusal for that reason.
-
-Four things about the import were decided rather than left, and each has a test in
-`tests/agent-spec.test.ts`:
-
-- **No column for the document.** A field maps onto the column `agentLayer` reads it from, an
-  absent one lands on the inherit sentinel, and the rest is dropped. A key this server has no
-  column for is therefore gone from the next export, which is accepted — what is not accepted is
-  losing it quietly, so the preview lists every one under `dropped`. Storing the document beside
-  the row would be the second copy of a profile that the settings merge was written to not have.
-- **A bundled server is created only when it is named.** `createServers` is a list of slugs and
-  defaults to none: a bundle is a command line somebody else wrote, and this host would spawn it.
-  Unnamed, a slug in `tools.servers` means the server of that name already here. The dialog ticks
-  the remote ones and leaves the stdio ones for a person to tick, on `createByDefault`, which the
-  server computes so no second client has to re-derive the rule.
-- **A named slug that is already a server here refuses the whole import.** Nothing is
-  overwritten and nothing is renamed; the refusal names the slug, and unticking it is the way to
-  use the row that exists. The write re-plans inside its transaction, so a refusal leaves no
-  half — not the profile, not the first of two servers.
-- **Narrowing never widens.** A slug that is not here is dropped with a warning. If that empties
-  a list the document did have, the import is refused, because an empty `mcpServerIds` is every
-  enabled server and a profile written to reach one would arrive reaching all of them. An
-  explicit `servers: []` is refused for the same reason.
-
-A created server goes through the checks every MCP server write does — `shapeProblems` in
-`server/graphql/mcp-server.ts` and `hookProblems` in `server/runner/hooks.ts`, which
-`vetMcpServer` calls too — so a server the form would refuse does not get in through a file.
-
-All three fields are the operator's and none is in `TOOLS`: the document is the profile, and the
-bundle beside it is both guarded tables in one answer. The preview is gated as the write is,
-since it answers which slugs are servers here.
 
 **An MCP prompt is expanded into a prompt box, not resolved at run time.**
 `server/runner/mcp-prompts.ts` is the pool's `prompts()`, `expandPrompt()` and `complete()` with
@@ -703,8 +622,7 @@ server's `readOnlyHint`, and `auto` hands the loop
 run together and every other call is a barrier. Fail-closed is the pool's — an unknown, out-of-scope or untrusted tool is a write — so
 `auto` over servers nobody vouched for is `sequential`. It is the default for a new install; the
 migration that added it only moved the column's default, so a row written before it keeps the
-`sequential` it had, and an upgrade turns no one's writes parallel. Trust is not bundled in an
-agent spec: like `enabled` it is a judgement about this host, and a server arrives untrusted.
+`sequential` it had, and an upgrade turns no one's writes parallel.
 `tests/tool-execution.test.ts` reads the overlap off the fixture's own timing log, since nothing
 on this side of the connection can see two calls in flight.
 

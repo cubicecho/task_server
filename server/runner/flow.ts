@@ -19,9 +19,7 @@ import { type RunStep, runSteps, type Settings, type Step, type Task } from "../
 import { type AgentResult, runAgent } from "./agent.ts";
 import { recordArtifacts } from "./artifacts.ts";
 import { describe, type HookSession, type HookStep } from "./hooks.ts";
-import { loadSettings } from "./llm.ts";
 import { readPromptResources } from "./prompt-resources.ts";
-import { isRemoteAgent } from "./remote-agent.ts";
 import { serverLogCollector } from "./server-logs.ts";
 import { joinPrompts, type PromptLayer, stackSystemPrompt } from "./system-prompt.ts";
 
@@ -286,10 +284,7 @@ interface Plan {
  * What a whole flow did, summed over its steps. Its artifacts are not here: a uri two steps
  * linked to is one artifact of the run, and the one place that is so is `run_artifacts`.
  */
-export type FlowResult = Omit<
-  AgentResult,
-  "artifacts" | "afterExchange" | "messageCount" | "remote" | "remoteRunId"
->;
+export type FlowResult = Omit<AgentResult, "artifacts" | "afterExchange" | "messageCount">;
 
 export interface FlowOptions {
   runId: string;
@@ -307,20 +302,6 @@ export interface FlowOptions {
   hooks?: HookSession;
   signal?: AbortSignal;
   onEvent?: (event: RunEventInput) => void;
-}
-
-/**
- * The settings row's endpoint and model, where they are a plain model a side question can be
- * asked of — `undefined` where the row has no model, or names an ai-router agent too.
- */
-async function plainEndpoint(
-  signal?: AbortSignal,
-): Promise<{ config: Settings; model: string } | undefined> {
-  const settings = await loadSettings();
-  if (!settings.model || (await isRemoteAgent(settings, settings.model, signal))) {
-    return undefined;
-  }
-  return { config: settings, model: settings.model };
 }
 
 /**
@@ -454,15 +435,15 @@ export async function runFlow({
         at,
       };
 
-      const stacked = stackSystemPrompt(config.systemPrompt, [
+      const layers = stackSystemPrompt(config.systemPrompt, [
         { text: task.systemPrompt, replace: task.replaceSystemPrompt },
         ...(plan.systemPrompt ? [plan.systemPrompt] : []),
       ]);
       // After every layer, so no layer can replace them. The standing rule about what an
       // `<untrusted>` block is goes in the system prompt, as agent-core asks, and only for a step
       // that has one: the rest keep the prompt they had.
-      const taskPrompt = joinPrompts([
-        stacked.task,
+      const systemPrompt = joinPrompts([
+        layers,
         reads.length ? UNTRUSTED_PREFACE : "",
         plan.kind === "decision" ? decisionInstruction(plan.cases) : "",
       ]);
@@ -482,8 +463,7 @@ export async function runFlow({
       const agentResult = await runAgent({
         config,
         model: modelFor(plan),
-        systemPrompt: stacked.host,
-        taskPrompt,
+        systemPrompt,
         prompt: turn.prompt,
         exchange: plan.name,
         context: gathered?.context,
@@ -527,13 +507,11 @@ export async function runFlow({
         artifacts: _artifacts,
         afterExchange: _afterExchange,
         messageCount: _messageCount,
-        remote,
-        remoteRunId,
         ...tokens
       } = agentResult;
       let branch: string | undefined;
       if (plan.kind === "decision") {
-        branch = await resolveCase(plan, output, emit, remote === true);
+        branch = await resolveCase(plan, output, emit);
         emit({ kind: RunEventKind.Decision, name: plan.name, text: branch });
       }
       await close(row.id, {
@@ -541,7 +519,6 @@ export async function runFlow({
         output,
         branch,
         ...tokens,
-        ...(remoteRunId ? { remoteRunId } : {}),
         ...noted(),
       });
       return branch;
@@ -589,37 +566,23 @@ export async function runFlow({
    * say which arm it meant. Only when neither lands does `default` come into it, and a decision
    * with no `default` fails the run rather than quietly running nothing — a branch that silently
    * does nothing is the worst outcome to have to debug.
-   *
-   * A step that ran on an ai-router agent is read back on the settings row's own endpoint, since
-   * the router serves agents and no plain model to ask; where that is a router too, there is
-   * nothing to ask, and the reply goes straight to `default`.
    */
   async function resolveCase(
     plan: Plan,
     output: string,
     emit: (event: RunEventInput) => void,
-    remote: boolean,
   ): Promise<string> {
     const direct = parseCase(output, plan.cases);
     if (direct) {
       return direct;
     }
 
-    const reader = remote ? await plainEndpoint(signal) : { config, model: modelFor(plan) };
-    const extracted = reader
-      ? await readBack(plan, output, reader.config, reader.config.toolSelectModel || reader.model)
-      : undefined;
+    const extracted = await readBack(plan, output);
     const guessed =
       typeof extracted?.case === "string" ? caseNamed(plan.cases, extracted.case) : undefined;
     if (guessed) {
       emit({ kind: RunEventKind.Notice, text: `decision "${plan.name}" read back as ${guessed}` });
       return guessed;
-    }
-    if (!reader) {
-      emit({
-        kind: RunEventKind.Notice,
-        text: `decision "${plan.name}" was not read back: the settings' endpoint is an agent too`,
-      });
     }
 
     if (caseNamed(plan.cases, DEFAULT_BRANCH)) {
@@ -640,11 +603,11 @@ export async function runFlow({
    * as a schema, so an endpoint that can hold a reply to one does: the answer to "which did it
    * mean" cannot itself come back as prose.
    */
-  function readBack(plan: Plan, output: string, endpoint: Settings, model: string) {
+  function readBack(plan: Plan, output: string) {
     return tryAsk("decision", () =>
       askJson<{ case?: unknown }>(
-        endpoint,
-        model,
+        config,
+        config.toolSelectModel || modelFor(plan),
         `Which of these did the following answer choose? Reply with exactly one of: ${plan.cases.join(", ")}.`,
         output,
         {

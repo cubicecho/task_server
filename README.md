@@ -59,9 +59,9 @@ instead of the UI.
   **MCP prompts**.
 - **agent profile** — a named set of overrides for that settings row, which a task can be
   pointed at: its own endpoint and key, model, ceilings, and which MCP servers a run on it may
-  reach, plus a system prompt that adds to the settings' one. Everything left blank comes from
-  settings, so a server with no profiles runs exactly as one that never had them. See **Agent
-  profiles**.
+  reach. Everything left blank comes from settings, so a server with no profiles runs exactly as
+  one that never had them. It has no system prompt: what a task is told is the task's. See
+  **Agent profiles**.
 - **settings** — a single row: base URL, key, default model and system prompt, token and
   temperature limits, the cap on tool iterations per run, how MCP tools are discovered and
   called, and whether the model's thinking is sent back to it (see below).
@@ -83,11 +83,8 @@ them: `""` for a text column, `-1` for a number — zero retries, zero seconds o
 tokens all mean something — and the word `inherit` for tool discovery. The form on the **Agents**
 page shows an inherited number as an empty box.
 
-Two columns are not plain overrides. The system prompt is added after the settings' one, unless
-**Replace the prompts below** is on beside it.
-
-The other is the key. A profile that names a `baseUrl` of its own never inherits the server's
-API key or `$OPENAI_API_KEY`: a credential issued for one endpoint has no business being posted
+One column is not a plain override: the key. A profile that names a `baseUrl` of its own never
+inherits the server's API key or `$OPENAI_API_KEY`: a credential issued for one endpoint has no business being posted
 to another, and "I pointed a task at a friend's server and it sent my OpenAI key" is not a
 mistake worth being able to make. Such a profile uses its own key or none, which is what a local
 server wants anyway. A profile on the *same* endpoint inherits the key like everything else —
@@ -104,57 +101,9 @@ a router endpoint in front of them is for, and scope written twice is scope that
 Profiles are the operator's, on both sides of the API: a visiting agent on `/mcp` can see that a
 task runs on one — `agentId` is a column like any other — but cannot read a profile, write one,
 or point a task at a different one. They carry an endpoint, a key and the tool scope, which is
-the settings row's own argument. See **Permissions**.
-
-### A profile on an ai-router agent
-
-Point a profile at an [ai-router](https://github.com/cubicecho/ai-router) — base URL
-`http://<router>:3000/v1`, a workspace key, and an agent's name as the model — and its tasks run on
-that agent. The model picker marks agents as **ai-router agent**. A step on one is a thin client of
-it:
-
-- The agent keeps its own tools, compaction and tool loading, so the profile's form leaves out
-  tool discovery, the tool-picking model and the compaction model.
-- **MCP servers left empty reach nothing**, not every server, as they would on a plain model. A
-  server picked here is handed to the agent as one of this server's own tools, run here.
-- The temperature and max tokens are sent as for any step. The system prompt is sent in two
-  parts: the settings' and the profile's as the leading system message (the agent's `host`
-  part), and the task's and the step's as a `task` part under `agent_core.prompt`.
-- The agent's own tool calls are listed on the step, and the step shows the router's run id,
-  which `GET /runs/<id>` on the router reads in full.
-- A decision answered in prose is read back on the settings' own endpoint.
-- **Stop** ends the run here, but the router's run carries on until ai-router can cancel one.
-
-### Moving a profile between servers
-
-**Export** on a profile's row saves it as `<name>.agent.json`, a `cubicecho.agent/2` document —
-the format [`@cubicecho/agent-core`](https://github.com/cubicecho/agent-core) defines, so the
-file is one any host on that library reads. It holds what the profile overrides and nothing it
-inherits, the slugs of the MCP servers it is narrowed to, and those servers' configs in a
-`bundle` beside it. It holds no API key, and the bundled servers come without their `env` and
-`headers`. A secret written into a server's `args` or `url` does travel; the export warns where
-it looks to be one, but the check is a guess, so read a file before sending it.
-
-**Import** takes a pasted document or a chosen file and shows what it would do before anything
-is saved: the profile, what was dropped and why, and each bundled server with the command it
-would run or the url it would dial.
-
-- A profile here is its columns. Anything the document says that has no column is listed under
-  *Not kept*, and will not be in a later export.
-- A bundled server is created only if its box is ticked — remote ones arrive ticked, a command
-  to run on this machine does not. Created servers are enabled, and are checked like any server
-  saved by hand.
-- Ticking a server whose slug is already here refuses the import; untick it and the profile
-  uses the one that exists. Nothing is overwritten.
-- A server the profile is narrowed to that is not here is dropped with a warning. If that would
-  leave none, the import is refused rather than saved: a profile with no servers listed reaches
-  every one, which is the opposite of what the file said.
-- The imported profile has no key. One that names an endpoint of its own sends none until a key
-  is set on it.
-
-Over the API these are `agentSpec(agentId:)`, `agentSpecPreview(document:, createServers:,
-name:)` and `importAgentSpec` with the same three arguments. `createServers` is the slugs to
-create and defaults to none. All three are the operator's, and none is a tool on `/mcp`.
+the settings row's own argument. See **Permissions**. A task's system prompt is on the other side of
+that line: anyone on `/mcp` can read it with the task and change it with `update_task`, so nothing
+secret belongs in one.
 
 ## Flows
 
@@ -461,7 +410,7 @@ renders whatever it is sent; or **never**. gpt-oss, DeepSeek, Qwen3.x and GLM re
 reasoning between tool calls, and a transcript sent back as the endpoint first saw it keeps its
 prompt cache valid. Never saves context on an endpoint that drops it anyway. The reasoning goes
 back under the field it arrived in, and an endpoint that refuses it is latched and not sent it
-again. In an exported agent spec it is `model.reasoningReplay`.
+again.
 
 **Tool calls in one reply** (`toolExecution`, on settings and on a profile) is **reads
 together** (`auto`, the default on a new install), **one at a time** or **all at once**. Reads
@@ -628,9 +577,8 @@ page. `hiddenTools` hides a server's tools from the model while its hooks can st
 The API is generated from the Drizzle tables by
 [`@vantreeseba/drizzle-graphql`](https://github.com/vantreeseba/drizzle-graphql), so a new
 column is queryable as soon as it exists. Hand-written fields fill the gaps that CRUD cannot
-express: `models`, `mcpStatus`, `schedule`, `runEvents`, `agentSpec`, `agentSpecSecrets` and
-`agentSpecPreview` on the query side, `runTask`, `stopTask`, `reconnectMcp`, `setApiKey`,
-`setAgentApiKey` and `importAgentSpec` on the mutation side.
+express: `models`, `mcpStatus`, `schedule` and `runEvents` on the query side, `runTask`, `stopTask`,
+`reconnectMcp`, `setApiKey` and `setAgentApiKey` on the mutation side.
 
 - **`POST /graphql`** — the API, plus GraphiQL in a browser.
 - **`/mcp`** — the same server offered to agents as MCP tools; see below. Not for the web app,

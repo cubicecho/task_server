@@ -82,12 +82,6 @@ export const agents = pgTable("agents", {
   baseUrl: text().notNull().default(""),
   apiKey: text().notNull().default(""),
   model: text().notNull().default(""),
-  systemPrompt: text().notNull().default(""),
-  /**
-   * Whether `systemPrompt` takes the place of the settings row's rather than being added after
-   * it. Off adds; a blank prompt is no layer either way. See `runner/system-prompt.ts`.
-   */
-  replaceSystemPrompt: boolean().notNull().default(false),
   maxTokens: integer().notNull().default(-1),
   temperature: real().notNull().default(-1),
   maxToolIterations: integer().notNull().default(-1),
@@ -133,7 +127,7 @@ export const tasks = pgTable("tasks", {
   agentId: text().references(() => agents.id, { onDelete: "set null" }),
   model: text().notNull().default(""),
   systemPrompt: text().notNull().default(""),
-  /** Whether `systemPrompt` takes the place of the settings' and the profile's, rather than adding. */
+  /** Whether `systemPrompt` takes the place of the settings', rather than adding to it. */
   replaceSystemPrompt: boolean().notNull().default(false),
   enabled: boolean().notNull().default(true),
   createdAt: createdAt(),
@@ -354,13 +348,6 @@ export const runSteps = pgTable(
     promptTokens: integer().notNull().default(0),
     completionTokens: integer().notNull().default(0),
     totalTokens: integer().notNull().default(0),
-    /**
-     * The ai-router run that answered, where the step ran on one of its agents. The agent's own
-     * tool calls, its thinking and its compaction happen there, and this server's run events are
-     * gone a minute after the run, so the router's `GET /runs/<id>` is where that detail lasts.
-     * Empty for a step on a plain model.
-     */
-    remoteRunId: text().notNull().default(""),
   },
   (table) => [index("run_steps_run_idx").on(table.runId)],
 );

@@ -176,6 +176,40 @@ test("a broken MCP config is reported, not thrown", async () => {
   expect(missing.error).not.toBe("");
 });
 
+const CREATE_SERVER = `
+  mutation ($values: CreateMcpServerInput!) { createMcpServer(values: $values) { id hooks } }`;
+
+test.each([
+  {
+    title: "a stdio server with no command",
+    values: { slug: "nocommand", transport: "stdio" },
+    expected: "BAD_MCP_SERVER",
+  },
+  {
+    title: "a hook on an event that does not exist",
+    values: {
+      slug: "badhook",
+      command: "no-such-mcp-server",
+      hooks: [{ id: "h", on: "never" }],
+    },
+    expected: "BAD_HOOKS",
+  },
+])("an MCP server the pool could not use is refused: $title", async ({ values, expected }) => {
+  const result = await graphql({ schema, source: CREATE_SERVER, variableValues: { values } });
+
+  expect(refusalCode(result)).toBe(expected);
+});
+
+test("an MCP server with a beforeCompact hook is stored with it", async () => {
+  const hooks = [{ id: "c", on: "beforeCompact", tool: "echo" }];
+
+  const { createMcpServer: server } = await run(CREATE_SERVER, {
+    values: { slug: "compacts", command: "no-such-mcp-server", enabled: false, hooks },
+  });
+
+  expect(server.hooks).toEqual(hooks);
+});
+
 const FLOW = `
   mutation Set($taskId: String!, $steps: [StepInput!]!) {
     setTaskSteps(taskId: $taskId, steps: $steps) {

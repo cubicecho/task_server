@@ -1,14 +1,7 @@
 import { validateServerConfig } from "@cubicecho/agent-mcp-pool";
 import { mcpServers } from "../db/schema.ts";
 
-/**
- * What an MCP server row has to be before it is stored, asked the same way by every write.
- *
- * There are two ways a row arrives: the generated mutations, and an agent spec whose bundle the
- * operator chose to create a server from. They are held to one set of rules by asking them here
- * rather than by each remembering to — a server that the form would have refused must not get
- * in through a file.
- */
+/** What an MCP server row has to be before it is stored. */
 
 /**
  * The columns' own defaults, which a create that leaves them out is going to get. The id is the

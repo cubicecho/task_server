@@ -60,12 +60,6 @@ export const COLUMN_DOCS: ColumnDocs = {
       "OpenAI-compatible endpoint for tasks on this profile. Empty uses the server's own. A " +
       "profile with an endpoint of its own never inherits the server's API key.",
     model: "Empty falls back to the server's default model.",
-    systemPrompt:
-      "Added after the server's system prompt, unless `replaceSystemPrompt` is on. Empty adds " +
-      "nothing.",
-    replaceSystemPrompt:
-      "Use this profile's system prompt in place of the server's rather than after it. Does " +
-      "nothing while the prompt is empty.",
     maxTokens: "Ceiling on one reply. `-1` inherits the server default; `0` is not a ceiling.",
     temperature: "Sampling temperature. `-1` inherits the server default.",
     maxToolIterations: "Ceiling on tool round-trips in a run. `-1` inherits the server default.",
@@ -82,8 +76,8 @@ export const COLUMN_DOCS: ColumnDocs = {
     maxRetries: "Retries of a request that failed before answering. `-1` inherits; `0` is none.",
     mcpServerIds:
       "Which MCP servers a run on this profile may reach, as a JSON array of their ids. Empty " +
-      "or absent is every enabled server, except on an ai-router agent, where it is none. " +
-      "Tools outside the list cannot be called, not just not offered.",
+      "or absent is every enabled server. Tools outside the list cannot be called, not just not " +
+      "offered.",
   },
 
   tasks: {
@@ -97,11 +91,11 @@ export const COLUMN_DOCS: ColumnDocs = {
       "`{{run.date}}` the day the run stands for.",
     model: "Empty falls back to the default model in settings.",
     systemPrompt:
-      "Added after the system prompt in settings (or the profile's), unless " +
-      "`replaceSystemPrompt` is on. Empty adds nothing.",
+      "Added after the system prompt in settings, unless `replaceSystemPrompt` is on. Empty adds " +
+      "nothing.",
     replaceSystemPrompt:
-      "Use this task's system prompt in place of the settings' and the profile's rather than " +
-      "after them. Does nothing while the prompt is empty.",
+      "Use this task's system prompt in place of the settings' rather than after it. Does nothing " +
+      "while the prompt is empty.",
     enabled: "A disabled task is never started by a trigger, and can still be run by hand.",
   },
 
@@ -132,8 +126,8 @@ export const COLUMN_DOCS: ColumnDocs = {
       "Added after the task's system prompt and the ones under it, unless " +
       "`replaceSystemPrompt` is on. Empty adds nothing.",
     replaceSystemPrompt:
-      "Use this step's system prompt in place of the task's, the profile's and the settings' " +
-      "rather than after them. Does nothing while the prompt is empty.",
+      "Use this step's system prompt in place of the task's and the settings' rather than after " +
+      "them. Does nothing while the prompt is empty.",
     context: "How much of the run so far this step is shown before its own prompt.",
     enabled: "A disabled step is passed over, and leaves a `skipped` row in the run.",
   },
@@ -200,9 +194,6 @@ export const COLUMN_DOCS: ColumnDocs = {
       "What MCP servers asked for mid-call during this step, as JSON `{ tool, server, message, " +
       "fields }`. Each was declined, since a run has nobody to answer: `fields` names the " +
       "values the task would have to supply.",
-    remoteRunId:
-      "The ai-router run that answered, where the step ran on one of its agents: the id its " +
-      "`/runs/<id>` reads. Empty for a step on a plain model.",
   },
 
   runArtifacts: {

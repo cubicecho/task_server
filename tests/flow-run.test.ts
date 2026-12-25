@@ -381,11 +381,11 @@ test("a decision's instruction comes after every layer, a replacing one included
   expect(systems[1]).toBe(`Judge strictly.\n\n${decisionInstruction(["yes", "no"])}`);
 });
 
-test("a profile's system prompt sits between the settings' and the task's", async () => {
+test("a task on a profile is told the settings', the task's and nothing of the profile's", async () => {
   await settingsPrompt("You run on a schedule.");
   const [profile] = await client.db
     .insert(tables.agents)
-    .values({ name: "careful", systemPrompt: "Cite what you read." })
+    .values({ name: "careful", description: "Cites what it reads.", temperature: 0.1 })
     .returning();
   const [{ id: taskId }] = await client.db
     .insert(tables.tasks)
@@ -399,5 +399,5 @@ test("a profile's system prompt sits between the settings' and the task's", asyn
   replies = ["oui"];
 
   await runner.runTask(taskId);
-  expect(systems[0]).toBe("You run on a schedule.\n\nCite what you read.\n\nReply in French.");
+  expect(systems[0]).toBe("You run on a schedule.\n\nReply in French.");
 });
