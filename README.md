@@ -101,7 +101,9 @@ a router endpoint in front of them is for, and scope written twice is scope that
 Profiles are the operator's, on both sides of the API: a visiting agent on `/mcp` can see that a
 task runs on one — `agentId` is a column like any other — but cannot read a profile, write one,
 or point a task at a different one. They carry an endpoint, a key and the tool scope, which is
-the settings row's own argument. See **Permissions**.
+the settings row's own argument. See **Permissions**. A task's system prompt is on the other side of
+that line: anyone on `/mcp` can read it with the task and change it with `update_task`, so nothing
+secret belongs in one.
 
 ## Flows
 
