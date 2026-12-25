@@ -1,5 +1,5 @@
 import { type GraphQLSchema, graphql } from "graphql";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
 import { capSteps, dataDir, refusalCode } from "./helpers.ts";
 
 // The schema is built from the live Drizzle tables at import time, so the database has to be
@@ -327,6 +327,7 @@ test("a new install caps a task at 64 steps", async () => {
 });
 
 test("a flow over the cap is refused with the limit named, and the stored flow stays", async () => {
+  onTestFinished(() => capSteps(64));
   await capSteps(2);
   const { createTask: task } = await run(
     `mutation { createTask(values: { name: "capped", prompt: "go" }) { id } }`,
@@ -356,10 +357,10 @@ test("a flow over the cap is refused with the limit named, and the stored flow s
     { id: task.id },
   );
   expect(steps.map((row) => row.id).sort()).toEqual(saved.map((row) => row.id).sort());
-  await capSteps(64);
 });
 
 test("a cap of zero is no limit", async () => {
+  onTestFinished(() => capSteps(64));
   await capSteps(0);
   const { createTask: task } = await run(
     `mutation { createTask(values: { name: "long", prompt: "go" }) { id } }`,
@@ -368,7 +369,6 @@ test("a cap of zero is no limit", async () => {
   const { setTaskSteps: rows } = await run<Rows>(FLOW, { taskId: task.id, steps: flowOf(65) });
 
   expect(rows).toHaveLength(65);
-  await capSteps(64);
 });
 
 test("the api key is write-only", async () => {
