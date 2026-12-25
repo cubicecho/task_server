@@ -23,6 +23,22 @@ export function isValidTimeZone(zone: string): boolean {
   }
 }
 
+/**
+ * Says why a cron trigger's stored columns cannot be scheduled.
+ *
+ * @param row - The trigger's expression, and its zone or empty for the server's own.
+ * @returns The reason, naming the bad value, or undefined when the trigger can fire.
+ */
+export function scheduleProblem(row: { cron: string; timezone: string }): string | undefined {
+  if (!isValidCron(row.cron)) {
+    return `invalid expression: ${row.cron}`;
+  }
+  const hasUnknownZone = row.timezone !== "" && !isValidTimeZone(row.timezone);
+  if (hasUnknownZone) {
+    return `unknown time zone: ${row.timezone}`;
+  }
+}
+
 interface Entry {
   task: ScheduledTask;
   cron: string;
@@ -45,7 +61,8 @@ export interface ScheduleEntry {
  *
  * A trigger whose expression and zone are unchanged keeps its existing task rather than being
  * torn down and recreated, so an unrelated edit elsewhere does not shift when a job next
- * fires. Called on boot and — debounced — after any write that could change the schedule.
+ * fires. One that cannot be scheduled is logged and left out, and the rest are still armed.
+ * Called on boot and — debounced — after any write that could change the schedule.
  */
 export async function sync() {
   const rows = await db
@@ -90,8 +107,9 @@ export async function sync() {
     void existing?.task.destroy();
     entries.delete(row.id);
 
-    if (!validate(row.cron)) {
-      console.error(`[cron] trigger ${row.id}: invalid expression: ${row.cron}`);
+    const problem = scheduleProblem(row);
+    if (problem) {
+      console.error(`[cron] trigger ${row.id}: ${problem}`);
       continue;
     }
     const task = schedule(

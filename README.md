@@ -764,7 +764,8 @@ switch overrides all of them — disabling a task disables its triggers with it.
 A trigger is checked when it is written, over the UI or the API alike, because each of these
 mistakes produces the same thing — a row that looks armed and never runs. A cron expression the
 scheduler cannot parse is refused, and so are a time zone it does not know and an `event` trigger
-with no id.
+with no id. One already stored with a bad expression or zone is logged and left out of the
+schedule each time that is rebuilt, and every other trigger is still armed.
 
 ## Retention
 
