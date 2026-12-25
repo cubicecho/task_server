@@ -7,9 +7,6 @@ these, in code, tests, docs and reviews.
 
 Code is named as a path from the repo root or as `path::Symbol`.
 
-One thing is left out on purpose: the code can still run a step on an ai-router agent
-(`server/runner/remote-agent.ts`). That is being retired and is not part of the model.
-
 ## Purpose
 
 Run prompts against a language model on a schedule, on a webhook or on demand, with MCP servers'

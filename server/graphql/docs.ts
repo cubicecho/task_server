@@ -82,8 +82,8 @@ export const COLUMN_DOCS: ColumnDocs = {
     maxRetries: "Retries of a request that failed before answering. `-1` inherits; `0` is none.",
     mcpServerIds:
       "Which MCP servers a run on this profile may reach, as a JSON array of their ids. Empty " +
-      "or absent is every enabled server, except on an ai-router agent, where it is none. " +
-      "Tools outside the list cannot be called, not just not offered.",
+      "or absent is every enabled server. Tools outside the list cannot be called, not just not " +
+      "offered.",
   },
 
   tasks: {
@@ -200,9 +200,6 @@ export const COLUMN_DOCS: ColumnDocs = {
       "What MCP servers asked for mid-call during this step, as JSON `{ tool, server, message, " +
       "fields }`. Each was declined, since a run has nobody to answer: `fields` names the " +
       "values the task would have to supply.",
-    remoteRunId:
-      "The ai-router run that answered, where the step ran on one of its agents: the id its " +
-      "`/runs/<id>` reads. Empty for a step on a plain model.",
   },
 
   runArtifacts: {

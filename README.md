@@ -106,25 +106,6 @@ task runs on one — `agentId` is a column like any other — but cannot read a 
 or point a task at a different one. They carry an endpoint, a key and the tool scope, which is
 the settings row's own argument. See **Permissions**.
 
-### A profile on an ai-router agent
-
-Point a profile at an [ai-router](https://github.com/cubicecho/ai-router) — base URL
-`http://<router>:3000/v1`, a workspace key, and an agent's name as the model — and its tasks run on
-that agent. The model picker marks agents as **ai-router agent**. A step on one is a thin client of
-it:
-
-- The agent keeps its own tools, compaction and tool loading, so the profile's form leaves out
-  tool discovery, the tool-picking model and the compaction model.
-- **MCP servers left empty reach nothing**, not every server, as they would on a plain model. A
-  server picked here is handed to the agent as one of this server's own tools, run here.
-- The temperature and max tokens are sent as for any step. The system prompt is sent in two
-  parts: the settings' and the profile's as the leading system message (the agent's `host`
-  part), and the task's and the step's as a `task` part under `agent_core.prompt`.
-- The agent's own tool calls are listed on the step, and the step shows the router's run id,
-  which `GET /runs/<id>` on the router reads in full.
-- A decision answered in prose is read back on the settings' own endpoint.
-- **Stop** ends the run here, but the router's run carries on until ai-router can cancel one.
-
 ## Flows
 
 A task's prompt runs first. What follows it is a tree of steps, run depth-first and strictly in

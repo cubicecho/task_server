@@ -11,29 +11,29 @@ test.each([
   {
     title: "every layer adds",
     layers: [add("T"), add("P")],
-    expected: { host: "H", task: "T\n\nP" },
+    expected: "H\n\nT\n\nP",
   },
   {
-    title: "a task replaces the host",
+    title: "a task replaces the base",
     layers: [replace("T"), add("P")],
-    expected: { host: "", task: "T\n\nP" },
+    expected: "T\n\nP",
   },
   {
-    title: "a step replaces the task and the host",
+    title: "a step replaces the task and the base",
     layers: [add("T"), replace("P")],
-    expected: { host: "", task: "P" },
+    expected: "P",
   },
   {
     title: "a blank layer adds nothing",
     layers: [add(" \n"), add("P")],
-    expected: { host: "H", task: "P" },
+    expected: "H\n\nP",
   },
   {
     title: "a blank layer set to replace replaces nothing",
     layers: [add("T"), replace("")],
-    expected: { host: "H", task: "T" },
+    expected: "H\n\nT",
   },
-  { title: "no layers is the host alone", layers: [], expected: { host: "H", task: "" } },
+  { title: "no layers is the base alone", layers: [], expected: "H" },
 ])("$title", ({ layers, expected }) => {
   expect(stackSystemPrompt(" H\n", layers)).toEqual(expected);
 });

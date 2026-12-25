@@ -429,9 +429,7 @@ a step no system prompt. The profile's layer is the resolver's — `agentLayer` 
 part with `mode: "extend"`, or `replace` with the switch on. The task's and the step's are stacked by
 `stackSystemPrompt` in `server/runner/system-prompt.ts`, after which `flow.ts` puts the untrusted
 preface and a decision's instruction, so no layer can replace them. The task's own first step is
-no step: its layer is the task's, once. The two halves stay apart as far as `runAgent`, which
-joins them for a plain model and, on an ai-router agent, sends the host half as the leading
-system message and the task half as an `agent_core.prompt` part named `task`. Every row that
+no step: its layer is the task's, once. Every row that
 had a prompt when the column arrived was migrated to replace, so the upgrade changed no running
 task's prompt; a new row adds.
 
@@ -468,36 +466,6 @@ scope written twice is scope that disagrees.
 Profiles are the operator's on both sides: they carry an endpoint, a key and the tool scope,
 which is the settings row's own argument. `agentId` on a task stays readable, so an agent on
 `/mcp` can see that a task runs on a profile without being able to read or choose one.
-
-**A step on an ai-router agent is a thin client of it.** ai-router serves agents at `/v1`, the
-agent's name as the model, and marks each on `GET /models` with `"agent_core": { "kind": "agent"
-}`. `server/runner/remote-agent.ts` reads that mark once per endpoint, key and model — a copy of
-min-agent's until agent-core reads it
-([agent-core#238](https://github.com/cubicecho/agent-core/issues/238)), when the file goes — and
-`runAgent` then runs the loop under `remoteAgent: true`. The agent keeps its own tools,
-compaction, pruning, tool loading and context window, so no preselection, compaction model or
-window lookup is asked of an endpoint that serves agents and no plain model. The sampling and the
-system prompt are sent as for any step: the settings' and the profile's prompt becomes the
-agent's `host` prompt part, and the task's and the step's an app part, `task`, after it.
-
-Such a run reaches only the MCP servers its profile names, and **none where it names none** —
-the one place an empty `mcpServerIds` is not every server, since every server this one dials
-would otherwise reach the agent as tools of the app's. `configForTask` narrows the hook session
-the same way, and `runAgent` checks again per step, for a step whose model is an agent on a
-profile that is not. A server that is named reaches the agent as app tools, handed back to run
-here through `mcp.call`.
-
-What the agent did lives on the router. Its progress events are forwarded to the run's bus (each
-carries its own `seq`), its own tool calls are added to the step's `toolCalls` from them, and
-`run_steps.remoteRunId` keeps the router's run id, which the run page shows. A decision answered
-in prose is read back on the settings row's own endpoint instead, and goes straight to `default`
-when that is an agent too. The listing is asked on the run's signal, so a stop is a stop before
-the first request as well. Known gaps: a stop ends this server's loop but not the router's run,
-which an `Idempotency-Key` keeps alive until ai-router has a cancel
-([ai-router#27](https://github.com/cubicecho/ai-router/issues/27)); and the silence watchdog
-does not see the router's keep-alive comments
-([agent-core#239](https://github.com/cubicecho/agent-core/issues/239)), so a router profile
-wants a generous `requestTimeoutSeconds`.
 
 **An MCP prompt is expanded into a prompt box, not resolved at run time.**
 `server/runner/mcp-prompts.ts` is the pool's `prompts()`, `expandPrompt()` and `complete()` with
