@@ -1,16 +1,15 @@
-import { afterAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { dataDir } from "./helpers.ts";
 
 // Loading anything under server/ opens the database, so point it somewhere disposable first.
 dataDir("boot");
 
-afterAll(async () => {
-  const { stop } = await import("../server/scheduler/cron.ts");
-  stop();
-  vi.unstubAllEnvs();
-});
+// The hook and the test load the whole server between them, which is slow on a busy machine.
+const LOAD_TIMEOUT_MS = 120_000;
 
-test("the server starts with an unknown time zone in the table, and arms the other triggers", async () => {
+let goodTriggerId: string;
+
+beforeAll(async () => {
   // Production skips the codegen that rewrites files in the checkout, and port 0 is any free one.
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("PORT", "0");
@@ -26,10 +25,25 @@ test("the server starts with an unknown time zone in the table, and arms the oth
     .insert(triggers)
     .values({ ...daily, timezone: "UTC" })
     .returning();
+  goodTriggerId = good.id;
+  // Most of what the server loads, so the test's own time goes to starting it.
+  await import("../server/mcp-endpoint.ts");
+}, LOAD_TIMEOUT_MS);
 
-  // The module awaits its whole startup, so the import settles only once the server is up.
-  await import("../server/index.ts");
-
-  const { state } = await import("../server/scheduler/cron.ts");
-  expect(state().map((entry) => entry.triggerId)).toEqual([good.id]);
+afterAll(async () => {
+  const { stop } = await import("../server/scheduler/cron.ts");
+  stop();
+  vi.unstubAllEnvs();
 });
+
+test(
+  "the server starts with an unknown time zone in the table, and arms the other triggers",
+  async () => {
+    // The module awaits its whole startup, so the import settles only once the server is up.
+    await import("../server/index.ts");
+
+    const { state } = await import("../server/scheduler/cron.ts");
+    expect(state().map((entry) => entry.triggerId)).toEqual([goodTriggerId]);
+  },
+  LOAD_TIMEOUT_MS,
+);
