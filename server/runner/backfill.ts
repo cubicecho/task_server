@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { dayOf, daysThrough, isRunDate } from "../../shared/run-date.ts";
 import { db } from "../db/client.ts";
 import { type Run, runs, tasks, triggers } from "../db/schema.ts";
+import { scheduleProblem } from "../scheduler/cron.ts";
 import { firingDays } from "../scheduler/firing-days.ts";
 import { drainSoon } from "./run.ts";
 
@@ -48,8 +49,9 @@ export interface BackfillResult {
  *
  * "Would have fired" is the task's enabled cron triggers, read in each trigger's own zone, and
  * a day is in if any of them fires on it — once, however many times it fires, because a run
- * stands for a day and `{{run.date}}` is all a prompt is told. A task with no cron trigger is
- * refused rather than given every day: with nothing to say when it runs, a range has no answer.
+ * stands for a day and `{{run.date}}` is all a prompt is told. A trigger the live schedule cannot
+ * arm would have fired on none. A task with no trigger left is refused rather than given every
+ * day: with nothing to say when it runs, a range has no answer.
  *
  * The rows are hand-started runs, so they name no trigger, as a "Run as of" does. They are
  * written straight into the queue, past `enqueue`'s one-waiting-row-per-trigger rule, which
@@ -109,11 +111,11 @@ export async function backfillTask({
     .select({ cron: triggers.cron, timezone: triggers.timezone })
     .from(triggers)
     .where(and(eq(triggers.taskId, taskId), eq(triggers.kind, "cron"), eq(triggers.enabled, true)));
-  const crons = schedules.filter((row) => row.cron);
+  const crons = schedules.filter((row) => !scheduleProblem(row));
   if (crons.length === 0) {
     throw new BackfillRefusedError(
       "NO_SCHEDULE",
-      `"${task.name}" has no enabled cron trigger, so there is no day it would have run on. Run it for one day at a time instead.`,
+      `"${task.name}" has no enabled cron trigger that can fire, so there is no day it would have run on. Run it for one day at a time instead.`,
     );
   }
 

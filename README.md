@@ -195,8 +195,8 @@ asked about its own day. They run side by side up to the run limit in Settings; 
 side by side" for a task whose days build on each other, and they go one at a time. Days that
 already have a run that finished `ok` are left out unless you untick "Skip days that already
 ran". A range ends today at the latest and covers at
-most 366 days, and a task with no enabled cron trigger is refused: with no schedule there is no
-day it would have run on, so it is caught up a day at a time.
+most 366 days, and a task with no enabled cron trigger that can fire is refused: with no schedule
+there is no day it would have run on, so it is caught up a day at a time.
 
 Flows are capped at 64 executed steps and 8 levels of nesting per run, which is what stops a
 mis-parented tree from running away. Edit one on a task's page, either as cards or as YAML —

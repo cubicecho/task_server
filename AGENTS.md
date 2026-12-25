@@ -388,7 +388,7 @@ from, to, payload, skipDone, parallel)` (`server/runner/backfill.ts`, the Run di
 `firingDays` in `server/scheduler/firing-days.ts` asks node-cron's own `match` in each trigger's
 zone, one candidate moment per day, since only an expression's day fields depend on the day. A
 day is one run however often the schedule fires on it, because a run stands for a day. A task
-with no enabled cron trigger is refused (`NO_SCHEDULE`) rather than given every day: that was
+with no enabled cron trigger that can fire is refused (`NO_SCHEDULE`) rather than given every day: that was
 decided, not left. The rows are inserted directly, not through `enqueue`, whose
 one-row-per-trigger collapse would fold the days into the last one; they name no trigger, as a
 "Run as of" does, and each `startedAt` is a millisecond after the last because that is the
