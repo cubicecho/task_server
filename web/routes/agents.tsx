@@ -2,12 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   type AgentFieldsFragment,
-  AgentSpecDocument,
   AgentsDocument,
   DeleteAgentDocument,
 } from "@/__generated__/graphql/graphql";
 import { AgentDialog } from "@/components/agent-dialog";
-import { AgentImportDialog } from "@/components/agent-import-dialog";
 import { CardLayout } from "@/components/card-layout";
 import { ConfirmButton } from "@/components/confirm-button";
 import { EmptyState } from "@/components/empty-state";
@@ -17,7 +15,7 @@ import { PageLayout } from "@/components/page-layout";
 import { SettingsTabList, SettingsTabsRoot } from "@/components/settings-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Bot, Download, Pencil, Plus, Trash2, Upload } from "@/components/ui/icons";
+import { Bot, Pencil, Plus, Trash2 } from "@/components/ui/icons";
 import {
   Item,
   ItemActions,
@@ -26,17 +24,14 @@ import {
   ItemFooter,
   ItemTitle,
 } from "@/components/ui/item";
-import { useToast } from "@/components/ui/toast";
-import { overrides, saveFile, secretWarning, specFileName, specText } from "@/lib/agent-spec";
+import { overrides } from "@/lib/agent-overrides";
 import { request } from "@/lib/gql";
 import { stringList } from "@/lib/json";
 
 export function AgentsRoute() {
   const queryClient = useQueryClient();
-  const toast = useToast();
   const [editing, setEditing] = useState<AgentFieldsFragment | null>(null);
   const [creating, setCreating] = useState(false);
-  const [importing, setImporting] = useState(false);
 
   const agents = useQuery({ queryKey: ["agents"], queryFn: () => request(AgentsDocument) });
   const refresh = () => {
@@ -53,22 +48,6 @@ export function AgentsRoute() {
     onSuccess: refresh,
   });
 
-  // A read, but one made because a button was pressed and whose answer is a file rather than
-  // something to show, so it is a mutation to the cache: nothing to keep, and a failure is
-  // reported the way every other pressed button's is.
-  const exportSpec = useMutation({
-    mutationFn: async (agent: AgentFieldsFragment) => {
-      const { agentSpec, agentSpecSecrets } = await request(AgentSpecDocument, {
-        agentId: agent.id,
-      });
-      saveFile(specFileName(agent.name), specText(agentSpec));
-      const warning = secretWarning(agentSpecSecrets);
-      if (warning) {
-        toast(warning, "warning");
-      }
-    },
-  });
-
   const servers = agents.data?.mcpServers ?? [];
   const rows = agents.data?.agents ?? [];
 
@@ -82,20 +61,12 @@ export function AgentsRoute() {
           description="Agent profiles: a named set of overrides for Settings, that a task can be pointed at."
           headerContentSlot={<SettingsTabList />}
           actionSlot={
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setImporting(true)}
-                iconSlot={<Upload />}
-                content="Import"
-              />
-              <Button
-                variant="positive"
-                onClick={() => setCreating(true)}
-                iconSlot={<Plus />}
-                content="New profile"
-              />
-            </div>
+            <Button
+              variant="positive"
+              onClick={() => setCreating(true)}
+              iconSlot={<Plus />}
+              content="New profile"
+            />
           }
           contentSlot={
             <>
@@ -152,15 +123,6 @@ export function AgentsRoute() {
                                 onClick={() => setEditing(agent)}
                                 iconSlot={<Pencil />}
                               />
-                              <Button
-                                aria-label="Export"
-                                hint="Save as an agent spec file. It carries no API key."
-                                variant="outline"
-                                size="icon"
-                                disabled={exportSpec.isPending}
-                                onClick={() => exportSpec.mutate(agent)}
-                                iconSlot={<Download />}
-                              />
                               <ConfirmButton
                                 aria-label="Delete"
                                 variant="destructive-outline"
@@ -201,16 +163,7 @@ export function AgentsRoute() {
                 />
               ) : null}
 
-              {importing ? (
-                <AgentImportDialog
-                  onClose={() => setImporting(false)}
-                  onSaved={() => {
-                    refresh();
-                    // An import may have created the servers the document bundled.
-                    queryClient.invalidateQueries({ queryKey: ["mcp"] });
-                  }}
-                />
-              ) : creating ? (
+              {creating ? (
                 <AgentDialog
                   servers={servers}
                   onClose={() => setCreating(false)}

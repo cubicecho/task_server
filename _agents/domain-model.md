@@ -44,8 +44,6 @@ flowchart LR
   task's prompt and then its flow.
 - **Work on demand:** the operator or a visiting agent starts a run or a backfill. No trigger is
   involved, and the run names none.
-- **Moving an agent:** an agent is exported as an agent spec and imported on another
-  server.
 
 Runs know about tasks, and tasks about agents. Settings know about none of them.
 
@@ -56,7 +54,7 @@ identity (`server/graphql/permissions.ts::Caller`).
 
 | Actor | Is | Reaches the system through | May change |
 |---|---|---|---|
-| Operator | Whoever has the web app open, or calls the API directly | `/graphql` | Tasks, triggers, steps, agents, MCP servers and settings, one row at a time. A task's whole flow, and an imported agent with the MCP servers picked from its bundle, in one write. API keys, which can be written and never read. Starts, stops and backfills runs. Deletes runs and run steps, but never creates or edits them. |
+| Operator | Whoever has the web app open, or calls the API directly | `/graphql` | Tasks, triggers, steps, agents, MCP servers and settings, one row at a time. A task's whole flow, in one write. API keys, which can be written and never read. Starts, stops and backfills runs. Deletes runs and run steps, but never creates or edits them. |
 | Visiting agent | An outside AI client using this server's tools | `/mcp` | Tasks and triggers, a task's whole flow, and which agent a task names. Starts, stops and backfills runs. Cannot read or change settings, agents or MCP servers, and cannot delete a run directly. |
 | Webhook sender | Any program that knows a webhook id | `POST /webhooks/<id>` | Nothing directly. It fires the event triggers with that id, and its payload is kept on the run. |
 | Server | This process, acting on its own | Scheduler, runner, queue, retention and startup | Runs, run steps and artifacts: it is the only writer of their contents. Deletes runs past retention. Ends runs a restart cut off. |
@@ -161,7 +159,6 @@ schedule after each write. For event triggers it is asked at each delivery, in
 | The server shall build a step's system prompt by adding up its layers in order: settings, agent, task, step. | `server/runner/profile.ts::agentLayer` for the agent. `server/runner/system-prompt.ts::stackSystemPrompt` for the task and the step. Tests: `tests/flow-run.test.ts`. |
 | If a layer is marked to replace, then the server shall drop every layer below it. | The same two. Tests: `tests/flow-run.test.ts`. |
 | If a layer is blank, then the server shall treat it as no layer, whatever its replace switch says. | The same two. Tests: `tests/flow-run.test.ts`. |
-| When an agent spec is imported, the server shall mark its system prompt to replace, unless every non-empty part of it says `mode: "extend"`. | `server/graphql/agent-spec.ts::planImport`. Tests: `tests/agent-spec.test.ts`. |
 
 ### Reach and secrets
 
@@ -170,7 +167,6 @@ schedule after each write. For event triggers it is asked at each delivery, in
 | The server shall send no API key to an endpoint it was not issued for: an agent with its own endpoint uses its own key or none. | `server/runner/profile.ts::resolveConfig`. Tests: `tests/agents.test.ts`. |
 | The server shall never hand an API key back to a reader. | `exclude.columns` in `server/graphql/schema.ts`. Tests: `tests/graphql.test.ts`. |
 | If a model calls a tool outside its run's server scope, then the server shall refuse the call as if the tool did not exist. | The scope passed to the pool in `server/runner/agent.ts::runAgent`. Tests: `tests/agents.test.ts`. |
-| If importing an agent spec would leave a narrowed server scope empty, then the server shall refuse the import, because an empty scope means every server. | `server/graphql/agent-spec.ts::planImport`. Tests: `tests/agent-spec.test.ts`. |
 | If a visiting agent asks for settings, agents or MCP servers, then the server shall refuse. | `server/graphql/permissions.ts::permissions`. Tests: `tests/permissions.test.ts`. |
 | The server shall refuse every bulk create, update or delete of a table's rows, whoever asks. | `server/graphql/permissions.ts::permissions`. Tests: `tests/permissions.test.ts`. |
 
@@ -379,17 +375,6 @@ Owner: `server/runner/system-prompt.ts::PromptLayer`; the switch is `replaceSyst
 The MCP servers a run may reach, as its agent names them. An empty scope means every
 enabled server. Owner:
 `server/runner/profile.ts::resolveServers`; the `mcpServerIds` column.
-
-#### Agent spec
-
-An agent written as a file, for moving it to another server. It
-carries no API key. Owner: `server/graphql/agent-spec.ts::agentToSpec` writes it, and
-`server/graphql/agent-spec.ts::planImport` reads it.
-
-#### Bundle
-
-The MCP server definitions an agent spec carries. On import, only the ones the operator picks are
-created. Owner: `server/graphql/agent-spec.ts::planImport`.
 
 ### MCP servers
 

@@ -37,21 +37,12 @@ import * as mcpResources from "../runner/mcp-resources.ts";
 import { resolveConfig } from "../runner/profile.ts";
 import { drainSoon, runningRunIds, runningTaskIds, runTask, stopTask } from "../runner/run.ts";
 import { flush, isValidCron, state as scheduleState, syncSoon } from "../scheduler/cron.ts";
-import {
-  exportAgent,
-  exportSecrets,
-  type ImportOptions,
-  importAgent,
-  previewImport,
-} from "./agent-spec.ts";
 import { describeColumn, describeTable } from "./docs.ts";
 import { refusal } from "./errors.ts";
 import { NEW_MCP_SERVER, shapeProblems } from "./mcp-server.ts";
 import { permissions } from "./permissions.ts";
 import { flattenSteps, foreignIds, type StepInput, writeTaskSteps } from "./steps.ts";
 import {
-  AgentSpecPreviewType,
-  AgentSpecSecretType,
   LanMcpServerType,
   McpConnectionInput,
   McpProbeType,
@@ -431,29 +422,6 @@ function generatedType(name: string): GraphQLOutputType {
   return type as GraphQLOutputType;
 }
 
-/**
- * The preview and the write take the same arguments, declared once: a preview that could be
- * asked a different question from the import it stands for is not a preview of it.
- */
-const IMPORT_ARGS = {
-  document: {
-    type: new GraphQLNonNull(GraphQLJSON),
-    description: "The agent spec, as parsed JSON.",
-  },
-  createServers: {
-    type: new GraphQLList(new GraphQLNonNull(GraphQLString)),
-    description:
-      "The bundled MCP servers to create, by slug. Absent or empty creates none, and a slug " +
-      "in the document then means the server of that name already here.",
-  },
-  name: {
-    type: GraphQLString,
-    description: "Save the profile under this name instead of the document's own.",
-  },
-};
-
-type ImportArgs = ImportOptions & { document: unknown };
-
 const baseSchema = new GraphQLSchema({
   query: new GraphQLObjectType({
     name: "Query",
@@ -506,38 +474,6 @@ const baseSchema = new GraphQLSchema({
             .limit(1);
           return listAgentModels(resolveConfig(await loadSettings(), agent));
         },
-      },
-      agentSpec: {
-        type: new GraphQLNonNull(GraphQLJSON),
-        description:
-          "One agent profile as an agent spec (`cubicecho.agent/2`), the document another host " +
-          "reads a profile from. A column left to inherit is a field the document does not " +
-          "have. The MCP servers the profile is narrowed to are named by slug under " +
-          "`tools.servers` and defined under `bundle.mcpServers`. It carries no credential: " +
-          "not the profile's API key, and not a bundled server's `env` or `headers`.",
-        args: { agentId: { type: new GraphQLNonNull(GraphQLString) } },
-        resolve: (_source, args: { agentId: string }) => exportAgent(args.agentId),
-      },
-      agentSpecSecrets: {
-        type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(AgentSpecSecretType))),
-        description:
-          "Where the document `agentSpec` writes for this profile looks to carry a credential " +
-          "the export could not take out: a token among a bundled server's `args` or in its " +
-          "`url`, which travel as written. Empty when nothing looks like one. Read before " +
-          "sharing the file.",
-        args: { agentId: { type: new GraphQLNonNull(GraphQLString) } },
-        resolve: (_source, args: { agentId: string }) => exportSecrets(args.agentId),
-      },
-      agentSpecPreview: {
-        type: new GraphQLNonNull(AgentSpecPreviewType),
-        description:
-          "What `importAgentSpec` would do with the same arguments, without writing anything: " +
-          "the profile it would save, each thing dropped on the way, the MCP servers the " +
-          "document bundles, and any reason the import would be refused. Read this before " +
-          "importing — a bundled server is a command line somebody else wrote.",
-        args: IMPORT_ARGS,
-        resolve: (_source, { document, ...options }: ImportArgs) =>
-          previewImport(document, options),
       },
       mcpStatus: {
         type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(McpServerStatusType))),
@@ -964,20 +900,6 @@ const baseSchema = new GraphQLSchema({
           await mcp.sync();
           return mcp.state();
         },
-      },
-      importAgentSpec: {
-        type: new GraphQLNonNull(generatedType("Agent")),
-        description:
-          "Saves an agent spec (`cubicecho.agent/2`) as a new agent profile, and answers with " +
-          "it. A field the document leaves out is left to inherit, and one a profile has no " +
-          "column for is dropped — `agentSpecPreview` lists which. The profile has no API key " +
-          "until `setAgentApiKey` gives it one.\n\n" +
-          "Refused whole, with nothing written, when the document is not a spec; when " +
-          "`createServers` names a slug that is already an MCP server here; or when none of " +
-          "the servers the agent is narrowed to exist here, since a profile with none listed " +
-          "reaches every server. A slug that is merely missing is dropped from the list.",
-        args: IMPORT_ARGS,
-        resolve: (_source, { document, ...options }: ImportArgs) => importAgent(document, options),
       },
       setAgentApiKey: {
         type: new GraphQLNonNull(GraphQLBoolean),

@@ -98,10 +98,8 @@ one, takes over a lock whose holder is gone, and does nothing at all for a `post
 `./data` with a host process is still on its own — that case is what `DATABASE_URL` is for.
 
 **Hand-written GraphQL fields go in `server/graphql/`**, beside the generated entities:
-`models`, `mcpStatus`, `lanMcpServers`, `schedule`, `runEvents`, `agentSpec`, `agentSpecSecrets`,
-`agentSpecPreview` on the query side;
-`runTask`, `stopTask`, `reconnectMcp`, `setApiKey`, `setAgentApiKey`, `importAgentSpec` on the
-mutation side. Give every one of them a `description` — it is what an agent on `/mcp` reads to
+`models`, `mcpStatus`, `lanMcpServers`, `schedule` and `runEvents` on the query side;
+`runTask`, `stopTask`, `reconnectMcp`, `setApiKey` and `setAgentApiKey` on the mutation side. Give every one of them a `description` — it is what an agent on `/mcp` reads to
 decide whether to call it.
 
 **A trigger that fires at a task that cannot start leaves a row either way.** `startTask` refuses
@@ -428,9 +426,7 @@ is inherit, and the sentinel differs by column because zero is a real answer for
 then the step: each adds after the ones below it unless its `replaceSystemPrompt` is on, and a
 blank one is no layer, its switch included, so a switch left on over an emptied box cannot send
 a step no system prompt. The profile's layer is the resolver's — `agentLayer` writes its `system`
-part with `mode: "extend"`, or `replace` with the switch on, and that mode is what an exported
-spec carries; an imported part with no mode overwrites in place, which is what every export
-before this said, so it arrives replacing. The task's and the step's are stacked by
+part with `mode: "extend"`, or `replace` with the switch on. The task's and the step's are stacked by
 `stackSystemPrompt` in `server/runner/system-prompt.ts`, after which `flow.ts` puts the untrusted
 preface and a decision's instruction, so no layer can replace them. The task's own first step is
 no step: its layer is the task's, once. The two halves stay apart as far as `runAgent`, which
@@ -443,16 +439,12 @@ task's prompt; a new row adds.
 carry its thinking back to it — and is laid over by the resolver like any spec field. The one
 wrinkle is a spelling: agent-core's `tool-loop` is `tool_loop` in both columns, because a GraphQL
 enum value cannot hold a hyphen and the driver names one it cannot spell `Option<n>`.
-`replayPolicy` and `replayColumn` in `profile.ts` translate, at the layers, at the import and in
-`agent.ts`, and nowhere else; the typecheck catches a fourth place that forgets, since the
+`replayPolicy` and `replayColumn` in `profile.ts` translate, at the layers and in
+`agent.ts`, and nowhere else; the typecheck catches a third place that forgets, since the
 column's word is not one `ReasoningReplay` accepts. The settings default is `all`, agent-core's.
 
 `toolExecution` and `serverInstructions` are the two columns a spec has no field for, so they are
-laid over in `resolveConfig` by hand rather than by the resolver, and they travel in an export
-under this server's own extension, `extensions["com.cubicecho.task-server"]` (`SPEC_EXTENSION` in
-`profile.ts`) — the format's place for what a host has a name for and it does not, and kept by
-every reader where an unknown key under `tools` would be dropped on the way back in. The import
-reads that one extension and drops every other, as before.
+laid over in `resolveConfig` by hand rather than by the resolver.
 
 Beside the system prompt, the key is the one column that is not a plain override. A profile naming
 a `baseUrl` of its own never inherits `settings.apiKey` or `$OPENAI_API_KEY` — it uses its own key
@@ -506,51 +498,6 @@ which an `Idempotency-Key` keeps alive until ai-router has a cancel
 does not see the router's keep-alive comments
 ([agent-core#239](https://github.com/cubicecho/agent-core/issues/239)), so a router profile
 wants a generous `requestTimeoutSeconds`.
-
-**A profile leaves and arrives as an agent spec, and the columns are still the only copy.**
-`agentSpec` writes one as a `cubicecho.agent/2` document and `importAgentSpec` reads one back,
-with `agentSpecPreview` answering what the write would do, from the same three arguments and
-without doing it. All three are in `server/graphql/agent-spec.ts`, and the parsing, the
-redaction and the document's shape are agent-core's — `parseSpec`, `exportSpec` — not rewritten
-here. A `cubicecho.agent/1` file, which is every export made before agent-core 7, is run through
-`upgradeSpec` first rather than refused, and what the conversion lost is a warning beside the
-parser's. The export is `agentLayer` with a name on it, so a file says what a run on the profile is
-told and nothing a run is not; it carries no key, and `exportSpec` takes `env` and `headers` off
-every bundled server. A secret written into a server's `args` or `url` still travels, since
-cutting it would point the document at a different server; `agentSpecSecrets` answers where
-agent-core's `findSpecSecrets` thinks one is — the place and the reason, never the value — and
-the export button says it in a warning once the file is saved. It is a guess both ways, and a
-warning rather than a refusal for that reason.
-
-Four things about the import were decided rather than left, and each has a test in
-`tests/agent-spec.test.ts`:
-
-- **No column for the document.** A field maps onto the column `agentLayer` reads it from, an
-  absent one lands on the inherit sentinel, and the rest is dropped. A key this server has no
-  column for is therefore gone from the next export, which is accepted — what is not accepted is
-  losing it quietly, so the preview lists every one under `dropped`. Storing the document beside
-  the row would be the second copy of a profile that the settings merge was written to not have.
-- **A bundled server is created only when it is named.** `createServers` is a list of slugs and
-  defaults to none: a bundle is a command line somebody else wrote, and this host would spawn it.
-  Unnamed, a slug in `tools.servers` means the server of that name already here. The dialog ticks
-  the remote ones and leaves the stdio ones for a person to tick, on `createByDefault`, which the
-  server computes so no second client has to re-derive the rule.
-- **A named slug that is already a server here refuses the whole import.** Nothing is
-  overwritten and nothing is renamed; the refusal names the slug, and unticking it is the way to
-  use the row that exists. The write re-plans inside its transaction, so a refusal leaves no
-  half — not the profile, not the first of two servers.
-- **Narrowing never widens.** A slug that is not here is dropped with a warning. If that empties
-  a list the document did have, the import is refused, because an empty `mcpServerIds` is every
-  enabled server and a profile written to reach one would arrive reaching all of them. An
-  explicit `servers: []` is refused for the same reason.
-
-A created server goes through the checks every MCP server write does — `shapeProblems` in
-`server/graphql/mcp-server.ts` and `hookProblems` in `server/runner/hooks.ts`, which
-`vetMcpServer` calls too — so a server the form would refuse does not get in through a file.
-
-All three fields are the operator's and none is in `TOOLS`: the document is the profile, and the
-bundle beside it is both guarded tables in one answer. The preview is gated as the write is,
-since it answers which slugs are servers here.
 
 **An MCP prompt is expanded into a prompt box, not resolved at run time.**
 `server/runner/mcp-prompts.ts` is the pool's `prompts()`, `expandPrompt()` and `complete()` with
@@ -708,8 +655,7 @@ server's `readOnlyHint`, and `auto` hands the loop
 run together and every other call is a barrier. Fail-closed is the pool's — an unknown, out-of-scope or untrusted tool is a write — so
 `auto` over servers nobody vouched for is `sequential`. It is the default for a new install; the
 migration that added it only moved the column's default, so a row written before it keeps the
-`sequential` it had, and an upgrade turns no one's writes parallel. Trust is not bundled in an
-agent spec: like `enabled` it is a judgement about this host, and a server arrives untrusted.
+`sequential` it had, and an upgrade turns no one's writes parallel.
 `tests/tool-execution.test.ts` reads the overlap off the fixture's own timing log, since nothing
 on this side of the connection can see two calls in flight.
 

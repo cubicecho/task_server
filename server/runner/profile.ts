@@ -40,16 +40,8 @@ export interface RunConfig {
  */
 const SYSTEM = "system";
 
-/**
- * Where a spec carries what this server has a column for and the format has no field for. A
- * spec's `extensions` are a host's own, keyed by reverse domain, and are kept by every reader —
- * so `toolExecution` and `serverInstructions` survive an export and an import here, where an
- * unknown key under `tools` would be dropped by the parser on the way back in.
- */
-export const SPEC_EXTENSION = "com.cubicecho.task-server";
-
 /** The settings column's spelling of a replay policy, which is the profile column's less `inherit`. */
-export type ReplayColumn = Settings["reasoningReplay"];
+type ReplayColumn = Settings["reasoningReplay"];
 
 /**
  * A replay column as agent-core spells it. Only `tool_loop` differs: a GraphQL enum value cannot
@@ -58,8 +50,8 @@ export type ReplayColumn = Settings["reasoningReplay"];
 export const replayPolicy = (column: ReplayColumn): ReasoningReplay =>
   column === "tool_loop" ? ReasoningReplay.ToolLoop : column;
 
-/** The other way, for what comes back from the resolver and in from a spec. */
-export const replayColumn = (policy: ReasoningReplay): ReplayColumn =>
+/** The other way, for what comes back from the resolver. */
+const replayColumn = (policy: ReasoningReplay): ReplayColumn =>
   policy === ReasoningReplay.ToolLoop ? "tool_loop" : policy;
 
 /** `""` is "ask settings" for a string column, and so is one that is only whitespace. */
@@ -77,8 +69,8 @@ const num = (value: number) => (value < 0 ? undefined : value);
  * blank ones included. An empty tool-selection model is "use the run's own", and has to reach
  * the resolver as that rather than as nothing said.
  *
- * `toolExecution` and `serverInstructions` are not in it: a spec has no field for them, and
- * `extensions` merge whole by key, so `resolveConfig` lays those two over by hand.
+ * `toolExecution` and `serverInstructions` are in neither layer: a spec has no field for them, so
+ * `resolveConfig` lays those two over by hand.
  */
 const SETTINGS_COLUMNS = defineSpecColumns<Settings>({
   baseUrl: { path: "endpoint.baseUrl" },
@@ -122,20 +114,15 @@ const AGENT_COLUMNS = defineSpecColumns<Agent>({
   maxRetries: { path: "retry.maxRetries", inherit: -1, toSpec: num },
   toolSelectModel: { path: "tasks.toolSelect.model", inherit: "", toSpec: str },
   compactionModel: { path: "tasks.compaction.model", inherit: "", toSpec: str },
-  toolExecution: { path: ["extensions", SPEC_EXTENSION, "toolExecution"], inherit: "inherit" },
-  serverInstructions: {
-    path: ["extensions", SPEC_EXTENSION, "serverInstructions"],
-    inherit: "inherit",
-    toSpec: (value) => value === "on",
-  },
 });
 
 /**
- * A profile as a spec layer: what it says, and nothing it inherits. Exported because `agentSpec`
- * hands out this same layer with its slugs put back, and a second projection would be a second
- * opinion on "inherit".
+ * A profile as a spec layer: what it says, and nothing it inherits.
+ *
+ * @param agent - The profile's row.
+ * @returns The layer `resolveConfig` lays over the settings row's.
  */
-export function agentLayer(agent: Agent): AgentSpec {
+function agentLayer(agent: Agent): AgentSpec {
   const layer = AGENT_COLUMNS.toLayer(agent);
   const mode = agent.replaceSystemPrompt ? PROMPT_MODES.replace : PROMPT_MODES.extend;
   return layer.prompt
@@ -179,8 +166,7 @@ export function resolveConfig(settings: Settings, agent?: Agent | null): Setting
     // optional there where the settings column always holds one.
     toolDiscovery: merged.toolDiscovery === "proxy" ? settings.toolDiscovery : merged.toolDiscovery,
     toolSelectModel: merged.toolSelectModel,
-    // Neither is the resolver's: a spec has no field for them, and `extensions` merge whole by
-    // key, so the laying-over is done here on the columns rather than on the extension objects.
+    // Neither is the resolver's: a spec has no field for them.
     toolExecution: agent.toolExecution === "inherit" ? settings.toolExecution : agent.toolExecution,
     serverInstructions:
       agent.serverInstructions === "inherit"

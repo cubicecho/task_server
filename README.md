@@ -125,37 +125,6 @@ it:
 - A decision answered in prose is read back on the settings' own endpoint.
 - **Stop** ends the run here, but the router's run carries on until ai-router can cancel one.
 
-### Moving a profile between servers
-
-**Export** on a profile's row saves it as `<name>.agent.json`, a `cubicecho.agent/2` document —
-the format [`@cubicecho/agent-core`](https://github.com/cubicecho/agent-core) defines, so the
-file is one any host on that library reads. It holds what the profile overrides and nothing it
-inherits, the slugs of the MCP servers it is narrowed to, and those servers' configs in a
-`bundle` beside it. It holds no API key, and the bundled servers come without their `env` and
-`headers`. A secret written into a server's `args` or `url` does travel; the export warns where
-it looks to be one, but the check is a guess, so read a file before sending it.
-
-**Import** takes a pasted document or a chosen file and shows what it would do before anything
-is saved: the profile, what was dropped and why, and each bundled server with the command it
-would run or the url it would dial.
-
-- A profile here is its columns. Anything the document says that has no column is listed under
-  *Not kept*, and will not be in a later export.
-- A bundled server is created only if its box is ticked — remote ones arrive ticked, a command
-  to run on this machine does not. Created servers are enabled, and are checked like any server
-  saved by hand.
-- Ticking a server whose slug is already here refuses the import; untick it and the profile
-  uses the one that exists. Nothing is overwritten.
-- A server the profile is narrowed to that is not here is dropped with a warning. If that would
-  leave none, the import is refused rather than saved: a profile with no servers listed reaches
-  every one, which is the opposite of what the file said.
-- The imported profile has no key. One that names an endpoint of its own sends none until a key
-  is set on it.
-
-Over the API these are `agentSpec(agentId:)`, `agentSpecPreview(document:, createServers:,
-name:)` and `importAgentSpec` with the same three arguments. `createServers` is the slugs to
-create and defaults to none. All three are the operator's, and none is a tool on `/mcp`.
-
 ## Flows
 
 A task's prompt runs first. What follows it is a tree of steps, run depth-first and strictly in
@@ -461,7 +430,7 @@ renders whatever it is sent; or **never**. gpt-oss, DeepSeek, Qwen3.x and GLM re
 reasoning between tool calls, and a transcript sent back as the endpoint first saw it keeps its
 prompt cache valid. Never saves context on an endpoint that drops it anyway. The reasoning goes
 back under the field it arrived in, and an endpoint that refuses it is latched and not sent it
-again. In an exported agent spec it is `model.reasoningReplay`.
+again.
 
 **Tool calls in one reply** (`toolExecution`, on settings and on a profile) is **reads
 together** (`auto`, the default on a new install), **one at a time** or **all at once**. Reads
@@ -628,9 +597,8 @@ page. `hiddenTools` hides a server's tools from the model while its hooks can st
 The API is generated from the Drizzle tables by
 [`@vantreeseba/drizzle-graphql`](https://github.com/vantreeseba/drizzle-graphql), so a new
 column is queryable as soon as it exists. Hand-written fields fill the gaps that CRUD cannot
-express: `models`, `mcpStatus`, `schedule`, `runEvents`, `agentSpec`, `agentSpecSecrets` and
-`agentSpecPreview` on the query side, `runTask`, `stopTask`, `reconnectMcp`, `setApiKey`,
-`setAgentApiKey` and `importAgentSpec` on the mutation side.
+express: `models`, `mcpStatus`, `schedule` and `runEvents` on the query side, `runTask`, `stopTask`,
+`reconnectMcp`, `setApiKey` and `setAgentApiKey` on the mutation side.
 
 - **`POST /graphql`** — the API, plus GraphiQL in a browser.
 - **`/mcp`** — the same server offered to agents as MCP tools; see below. Not for the web app,
